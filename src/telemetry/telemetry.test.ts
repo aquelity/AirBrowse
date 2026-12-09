@@ -1,0 +1,258 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { getMessages, resolveLang } from '../i18n/index.js';
+import {
+  aggregateStats,
+  buildDailySeries,
+  buildRecentDistillSeries,
+  renderStatsTerminal,
+} from './stats.js';
+import {
+  appendTelemetryEvent,
+  estimateDecisionCostUsd,
+  extractSafeDomain,
+  readTelemetryEvents,
+  resetTelemetryEvents,
+} from './store.js';
+
+const tempDirs: string[] = [];
+
+function createTempHome(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smartbrowse-tel-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop();
+    if (dir && fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+describe('telemetry and i18n modules', () => {
+  it('persists JSONL, aggregates metrics, and renders bilingual terminal output', () => {
+    const home = createTempHome();
+    const metricsPath = path.join(home, 'metrics', 'events.jsonl');
+    const now = new Date('2026-12-08T12:00:00Z');
+
+    expect(extractSafeDomain('http://localhost:3000/orders?x=1', true)).toBe('localhost');
+    expect(extractSafeDomain('http://localhost:3000/orders', false)).toBeUndefined();
+
+    appendTelemetryEvent(metricsPath, {
+      ts: now.toISOString(),
+      tool: 'browser_run_steps',
+      domain: 'localhost',
+      status: 'completed',
+      stepsExecuted: 5,
+      savedMainModelTurns: 4,
+      deterministicSteps: 2,
+      rawSnapshotBytes: 30000,
+      returnedBytes: 600,
+      provider: 'google',
+      model: 'gemini-decision-1',
+      decisionCalls: 3,
+      decisionInputTokens: 6300,
+      estimatedCostUsd: estimateDecisionCostUsd('google', 6300),
+      latencyMs: 1200,
+    });
+
+    const events = readTelemetryEvents(metricsPath);
+    expect(events).toHaveLength(1);
+
+    const summary = aggregateStats(events, 'today', now);
+    expect(summary.savedMainModelTurns).toBe(4);
+    expect(summary.payloadReductionPct).toBe(98);
+    expect(summary.avgDistillTokens).toBe(2100);
+    expect(summary.distillHealthy).toBe(true);
+    expect(summary.googleTodayRequests).toBe(3);
+    expect(summary.statusBuckets).toEqual({
+      completed: 1,
+      earlyStop: 0,
+      verificationFailed: 0,
+      otherError: 0,
+    });
+
+    expect(resolveLang('auto', { LANG: 'zh_CN.UTF-8' })).toBe('zh-CN');
+    expect(resolveLang('auto', { LANG: 'en_US.UTF-8' })).toBe('en');
+    expect(getMessages('zh-CN').doctor.title).toContain('体检');
+    expect(renderStatsTerminal(summary, 'zh-CN')).toContain('AirBrowse 收益统计面板');
+    expect(renderStatsTerminal(summary, 'en')).toContain('AirBrowse Savings Report');
+
+    resetTelemetryEvents(metricsPath);
+    expect(readTelemetryEvents(metricsPath)).toHaveLength(0);
+  });
+
+  it('builds 15d/30d daily series, recent distill distribution, and status buckets', () => {
+    const home = createTempHome();
+    const metricsPath = path.join(home, 'metrics', 'events.jsonl');
+    const now = new Date('2026-12-08T12:00:00Z');
+    const tenDaysAgo = new Date('2026-11-28T12:00:00Z');
+    const twentyDaysAgo = new Date('2026-11-18T12:00:00Z');
+
+    appendTelemetryEvent(metricsPath, {
+      ts: twentyDaysAgo.toISOString(),
+      tool: 'browser_run_steps',
+      domain: 'old.example.com',
+      status: 'verification_failed',
+      stepsExecuted: 2,
+      savedMainModelTurns: 1,
+      deterministicSteps: 1,
+      rawSnapshotBytes: 10000,
+      returnedBytes: 1000,
+      provider: 'google',
+      model: 'gemini-decision-1',
+      decisionCalls: 1,
+      decisionInputTokens: 1500,
+      estimatedCostUsd: 0.0001,
+      latencyMs: 500,
+    });
+
+    appendTelemetryEvent(metricsPath, {
+      ts: tenDaysAgo.toISOString(),
+      tool: 'browser_act',
+      domain: 'mid.example.com',
+      status: 'no_match',
+      stepsExecuted: 1,
+      savedMainModelTurns: 0,
+      deterministicSteps: 0,
+      rawSnapshotBytes: 20000,
+      returnedBytes: 1000,
+      provider: 'google',
+      model: 'gemini-decision-1',
+      decisionCalls: 2,
+      decisionInputTokens: 4000,
+      estimatedCostUsd: 0.0002,
+      latencyMs: 800,
+    });
+
+    appendTelemetryEvent(metricsPath, {
+      ts: now.toISOString(),
+      tool: 'browser_run_steps',
+      domain: 'app.example.com',
+      status: 'completed',
+      stepsExecuted: 4,
+      savedMainModelTurns: 3,
+      deterministicSteps: 3,
+      rawSnapshotBytes: 40000,
+      returnedBytes: 2000,
+      provider: 'system-one',
+      model: 'jev-1',
+      decisionCalls: 1,
+      decisionInputTokens: 1800,
+      estimatedCostUsd: 0.0001,
+      latencyMs: 600,
+    });
+
+    const events = readTelemetryEvents(metricsPath);
+
+    const summary15d = aggregateStats(events, '15d', now);
+    expect(summary15d.totalCalls).toBe(2);
+    expect(summary15d.statusBuckets).toEqual({
+      completed: 1,
+      earlyStop: 1,
+      verificationFailed: 0,
+      otherError: 0,
+    });
+
+    const summary30d = aggregateStats(events, '30d', now);
+    expect(summary30d.totalCalls).toBe(3);
+    expect(summary30d.statusBuckets).toEqual({
+      completed: 1,
+      earlyStop: 1,
+      verificationFailed: 1,
+      otherError: 0,
+    });
+
+    const series15 = buildDailySeries(events, 15, now);
+    expect(series15).toHaveLength(15);
+    expect(series15[14].calls).toBe(1);
+    expect(series15[14].reductionPct).toBe(95);
+
+    const series30 = buildDailySeries(events, 30, now);
+    expect(series30).toHaveLength(30);
+
+    const recent = buildRecentDistillSeries(events, '30d', 20, now);
+    expect(recent).toHaveLength(3);
+    expect(recent[0].tokensPerCall).toBe(1500);
+    expect(recent[1].tokensPerCall).toBe(2000);
+    expect(recent[2].tokensPerCall).toBe(1800);
+  });
+
+  it('auto-generates event IDs and supports append deduplication and replace merge with backup', async () => {
+    const { exportTelemetryJsonl, importTelemetryEvents } = await import('./store.js');
+    const home = createTempHome();
+    const metricsPath = path.join(home, 'metrics', 'events.jsonl');
+
+    appendTelemetryEvent(metricsPath, {
+      ts: '2026-12-08T10:00:00.000Z',
+      tool: 'browser_act',
+      domain: 'producthunt.com',
+      status: 'completed',
+      stepsExecuted: 1,
+      savedMainModelTurns: 0,
+      deterministicSteps: 1,
+      rawSnapshotBytes: 20000,
+      returnedBytes: 500,
+      provider: 'google',
+      model: 'gemini-decision-1',
+      decisionCalls: 0,
+      decisionInputTokens: 0,
+      estimatedCostUsd: 0,
+      latencyMs: 300,
+    });
+
+    const initial = readTelemetryEvents(metricsPath);
+    expect(initial).toHaveLength(1);
+    expect(typeof initial[0].id).toBe('string');
+    expect(initial[0].id!.length).toBeGreaterThan(8);
+
+    const exported = exportTelemetryJsonl(metricsPath);
+    const secondDeviceEvent = JSON.stringify({
+      ts: '2026-12-08T09:00:00.000Z',
+      tool: 'browser_read',
+      domain: 'github.com',
+      status: 'completed',
+      stepsExecuted: 1,
+      savedMainModelTurns: 0,
+      deterministicSteps: 1,
+      rawSnapshotBytes: 15000,
+      returnedBytes: 400,
+      provider: 'none',
+      model: 'none',
+      decisionCalls: 0,
+      decisionInputTokens: 0,
+      estimatedCostUsd: 0,
+      latencyMs: 120,
+    });
+
+    const appendRes = importTelemetryEvents(
+      metricsPath,
+      `${exported}${secondDeviceEvent}\nnot-valid-json\n`,
+      'append'
+    );
+    expect(appendRes.mode).toBe('append');
+    expect(appendRes.importedCount).toBe(1);
+    expect(appendRes.skippedDuplicateCount).toBe(1);
+    expect(appendRes.invalidLineCount).toBe(1);
+    expect(appendRes.totalCount).toBe(2);
+
+    const merged = readTelemetryEvents(metricsPath);
+    expect(merged[0].domain).toBe('github.com');
+    expect(merged[1].domain).toBe('producthunt.com');
+
+    const replaceRes = importTelemetryEvents(metricsPath, `${secondDeviceEvent}\n`, 'replace');
+    expect(replaceRes.mode).toBe('replace');
+    expect(replaceRes.importedCount).toBe(1);
+    expect(replaceRes.backupPath).toBe(`${metricsPath}.bak`);
+    expect(fs.existsSync(`${metricsPath}.bak`)).toBe(true);
+    expect(readTelemetryEvents(metricsPath)).toHaveLength(1);
+
+    expect(() => importTelemetryEvents(metricsPath, 'invalid-only\n', 'replace')).toThrow();
+    expect(readTelemetryEvents(metricsPath)).toHaveLength(1);
+  });
+});

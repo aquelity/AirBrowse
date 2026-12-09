@@ -1,0 +1,508 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { detectLocalBrowser } from '../browser/manager.js';
+import {
+  loadConfig,
+  patchConfigFile,
+  sanitizeConfigForDisplay,
+  type ConfigPatch,
+  type ResolvedLang,
+} from '../config/index.js';
+import { createDecisionProvider, NONE_OPTION_ID } from '../decision/index.js';
+import { aggregateStats, buildDailySeries, buildRecentDistillSeries } from '../telemetry/stats.js';
+import {
+  exportTelemetryJsonl,
+  importTelemetryEvents,
+  readTelemetryEvents,
+  resetTelemetryEvents,
+} from '../telemetry/store.js';
+import type { MetricWindow, TelemetryImportMode } from '../telemetry/types.js';
+import { checkForUpdates, runGlobalUpgrade } from '../update/checker.js';
+import { inspectLocalAgents, installAgentIntegration, type SupportedAgentId } from './agent-setup.js';
+import { installDesktopShortcut, openInAppWindow, openInDefaultBrowser } from './desktop.js';
+import { buildDashboardHtml } from './html.js';
+import { fetchMoreProducts } from './products-feed.js';
+
+const LOOPBACK_HOST = 'localhost';
+const FEEDBACK_PUBLIC_KEY = 'pk_nLKTJXGEgAKBnLmmGcmw2uCx6VR2dlLDzrTyIh1Ddw4';
+const FEEDBACK_API_BASE = 'https://feedback.aquelity.com/api/v1/public/endpoints';
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function readJsonBody(req: http.IncomingMessage, maxBytes = 128 * 1024): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw new Error('Request payload too large');
+    }
+    chunks.push(buf);
+  }
+  const text = Buffer.concat(chunks).toString('utf-8').trim();
+  if (!text) return {};
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(JSON.stringify(body));
+}
+
+export async function startUiServer(options: {
+  lang: ResolvedLang;
+  openBrowser?: boolean;
+  appWindow?: boolean;
+}): Promise<{ url: string; close: () => Promise<void> }> {
+  const token = crypto.randomBytes(24).toString('hex');
+  const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  let githubRepo = '';
+  let githubOrg = '';
+  let version = '0.1.0';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf-8')) as {
+      version?: string;
+      homepage?: string;
+    };
+    if (pkg.version) version = pkg.version;
+    if (pkg.homepage) {
+      githubRepo = pkg.homepage.replace(/#.*$/, '');
+      const u = new URL(githubRepo);
+      const firstSeg = u.pathname.split('/').filter(Boolean)[0];
+      if (firstSeg) githubOrg = `${u.origin}/${firstSeg}`;
+    }
+  } catch {
+    // Fallback to empty links
+  }
+  const enSite = `https://${new URL(FEEDBACK_API_BASE).hostname.replace(/^feedback\./, '')}`;
+  let zhSite = '';
+  let xUrl = '';
+  try {
+    const readmeText = fs.readFileSync(path.join(pkgRoot, 'README.zh-CN.md'), 'utf-8');
+    const zhMatch = readmeText.match(/https:\/\/[a-z0-9-]+\.com(?=["')\]\s])/i);
+    if (zhMatch) zhSite = zhMatch[0];
+    const xMatch = readmeText.match(/https:\/\/x\.com\/[A-Za-z0-9_]+/);
+    if (xMatch) xUrl = xMatch[0];
+  } catch {
+    // Ignore README parse fallback
+  }
+
+  const html = buildDashboardHtml({
+    token,
+    initialLang: options.lang,
+    version,
+    nodeVersion: process.version,
+    links: { zhSite, enSite, githubOrg, githubRepo, xUrl },
+  });
+  const socialAssets: Record<string, { file: string; mime: string }> = {
+    '/assets/social/wechat-service-danbohu.jpg': { file: path.join(pkgRoot, 'assets', 'social', 'wechat-service-danbohu.jpg'), mime: 'image/jpeg' },
+    '/assets/social/weibo-danbohu.png': { file: path.join(pkgRoot, 'assets', 'social', 'weibo-danbohu.png'), mime: 'image/png' },
+    '/assets/products/prompulse.png': { file: path.join(pkgRoot, 'assets', 'products', 'prompulse.png'), mime: 'image/png' },
+    '/assets/products/noppima.png': { file: path.join(pkgRoot, 'assets', 'products', 'noppima.png'), mime: 'image/png' },
+    '/assets/products/kaluli.png': { file: path.join(pkgRoot, 'assets', 'products', 'kaluli.png'), mime: 'image/png' },
+    '/assets/products/method.png': { file: path.join(pkgRoot, 'assets', 'products', 'method.png'), mime: 'image/png' },
+  };
+
+  let boundPort = 0;
+  let activeStreams = 0;
+  let shutdownTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearShutdownTimer = () => {
+    if (shutdownTimer) {
+      clearTimeout(shutdownTimer);
+      shutdownTimer = undefined;
+    }
+  };
+  const scheduleIdleExit = (delayMs: number) => {
+    if (options.openBrowser === false) return;
+    clearShutdownTimer();
+    shutdownTimer = setTimeout(() => {
+      if (activeStreams === 0) {
+        server.close(() => process.exit(0));
+      }
+    }, delayMs);
+    shutdownTimer.unref();
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const allowedHost = `${LOOPBACK_HOST}:${boundPort}`;
+    const hostHeader = req.headers.host;
+    if (hostHeader !== allowedHost) {
+      sendJson(res, 403, { error: 'Forbidden host header' });
+      return;
+    }
+
+    const originHeader = req.headers.origin;
+    if (originHeader && originHeader !== `http://${allowedHost}`) {
+      sendJson(res, 403, { error: 'Forbidden origin' });
+      return;
+    }
+
+    const parsedUrl = new URL(req.url ?? '/', `http://${allowedHost}`);
+    const pathname = parsedUrl.pathname;
+
+    if (req.method === 'GET' && pathname === '/') {
+      const queryToken = parsedUrl.searchParams.get('token') ?? '';
+      if (!constantTimeEquals(queryToken, token)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden: invalid or missing session token.');
+        return;
+      }
+      clearShutdownTimer();
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Security-Policy': "frame-ancestors 'none'; connect-src 'self'",
+        'X-Frame-Options': 'DENY',
+      });
+      res.end(html);
+      return;
+    }
+
+    if (req.method === 'GET' && pathname in socialAssets) {
+      const entry = socialAssets[pathname];
+      if (!fs.existsSync(entry.file)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': entry.mime,
+        'Cache-Control': 'private, max-age=3600',
+      });
+      res.end(fs.readFileSync(entry.file));
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/events') {
+      const queryToken = parsedUrl.searchParams.get('token') ?? '';
+      if (!constantTimeEquals(queryToken, token)) {
+        sendJson(res, 401, { error: 'Unauthorized: missing or invalid session token' });
+        return;
+      }
+      activeStreams += 1;
+      clearShutdownTimer();
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+      });
+      res.write(': connected\n\n');
+      const keepalive = setInterval(() => {
+        if (!res.writableEnded) res.write(': ping\n\n');
+      }, 25_000);
+      keepalive.unref();
+      req.on('close', () => {
+        clearInterval(keepalive);
+        activeStreams = Math.max(0, activeStreams - 1);
+        if (activeStreams === 0) {
+          scheduleIdleExit(15_000);
+        }
+      });
+      return;
+    }
+
+    if (pathname.startsWith('/api/')) {
+      const headerToken = String(req.headers['x-airbrowse-token'] ?? req.headers['x-smartbrowse-token'] ?? '');
+      if (!constantTimeEquals(headerToken, token)) {
+        sendJson(res, 401, { error: 'Unauthorized: missing or invalid session token' });
+        return;
+      }
+
+      try {
+        if (req.method === 'POST' && pathname === '/api/ping') {
+          sendJson(res, 200, { ok: true });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/stats') {
+          const config = loadConfig();
+          const winParam = parsedUrl.searchParams.get('window') ?? 'all';
+          const validWindows: MetricWindow[] = ['today', '7d', '15d', '30d', 'all'];
+          const window: MetricWindow = validWindows.includes(winParam as MetricWindow)
+            ? (winParam as MetricWindow)
+            : 'all';
+          const trendDays = parsedUrl.searchParams.get('trendDays') === '30' ? 30 : 15;
+          const events = readTelemetryEvents(config.metricsPath);
+          const summary = aggregateStats(events, window);
+          const dailySeries = buildDailySeries(events, trendDays);
+          const recentDistill = buildRecentDistillSeries(events, window, 20);
+          const detected = detectLocalBrowser(config.browser.channel);
+          const envSummary = {
+            ...sanitizeConfigForDisplay(config),
+            browserLabel: detected.available
+              ? `${detected.channel === 'msedge' ? 'Microsoft Edge' : 'Google Chrome'} (${config.browser.headless ? 'Headless' : 'Headed'})`
+              : 'Not detected',
+          };
+          sendJson(res, 200, { summary, dailySeries, recentDistill, env: envSummary });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/stats/export') {
+          const config = loadConfig();
+          const content = exportTelemetryJsonl(config.metricsPath);
+          const dateStr = new Date().toISOString().slice(0, 10);
+          res.writeHead(200, {
+            'Content-Type': 'application/x-ndjson; charset=utf-8',
+            'Content-Disposition': `attachment; filename="airbrowse-events-${dateStr}.jsonl"`,
+            'Cache-Control': 'no-store',
+          });
+          res.end(content);
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/stats/import') {
+          const body = await readJsonBody(req, 20 * 1024 * 1024);
+          const mode: TelemetryImportMode = body.mode === 'replace' ? 'replace' : 'append';
+          const content = typeof body.content === 'string' ? body.content : '';
+          if (!content.trim()) {
+            sendJson(res, 400, { error: 'Imported file content is empty' });
+            return;
+          }
+          const config = loadConfig();
+          try {
+            const result = importTelemetryEvents(config.metricsPath, content, mode);
+            sendJson(res, 200, result);
+          } catch (err) {
+            sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+          }
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/stats/reset') {
+          const config = loadConfig();
+          resetTelemetryEvents(config.metricsPath);
+          sendJson(res, 200, { status: 'reset' });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/config') {
+          const config = loadConfig();
+          sendJson(res, 200, sanitizeConfigForDisplay(config));
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/config') {
+          const body = await readJsonBody(req);
+          const expectedRevision =
+            typeof body.expectedRevision === 'number' ? body.expectedRevision : undefined;
+          const patch = (body.patch ?? {}) as ConfigPatch;
+          try {
+            patchConfigFile(patch, { expectedRevision });
+          } catch (error) {
+            const msg = error instanceof Error ? error.message : String(error);
+            const status = msg.toLowerCase().includes('revision conflict') ? 409 : 400;
+            sendJson(res, status, { error: msg });
+            return;
+          }
+          const updated = loadConfig();
+          sendJson(res, 200, sanitizeConfigForDisplay(updated));
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/test-connection') {
+          const body = await readJsonBody(req);
+          const providerName = body.provider === 'system-one' ? 'system-one' : 'google';
+          const rawKey = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : undefined;
+          const reqBaseUrl = typeof body.baseUrl === 'string' && body.baseUrl.trim() ? body.baseUrl.trim() : undefined;
+          if (reqBaseUrl && !rawKey) {
+            const saved = loadConfig();
+            const normReq = reqBaseUrl.replace(/\/+$/, '');
+            const normSaved = (saved.baseUrl ?? '').replace(/\/+$/, '');
+            if (normReq !== normSaved) {
+              sendJson(res, 400, { error: 'Explicit apiKey is required when testing a custom baseUrl' });
+              return;
+            }
+          }
+          const overrides: ConfigPatch = {
+            provider: providerName,
+            model: typeof body.model === 'string' && body.model.trim() ? body.model.trim() : undefined,
+            baseUrl: reqBaseUrl,
+            keys: rawKey
+              ? providerName === 'google'
+                ? { geminiApiKey: rawKey }
+                : { jevApiKey: rawKey }
+              : undefined,
+          };
+          const config = loadConfig({ overrides });
+          const provider = createDecisionProvider(config);
+          const result = await provider.choose({
+            stateText: '[e1] button "Save"\n[e2] button "Cancel"',
+            question: 'Select the Save button.',
+            options: [
+              { id: 'e1', description: 'button "Save"' },
+              { id: 'e2', description: 'button "Cancel"' },
+              { id: NONE_OPTION_ID, description: 'None' },
+            ],
+            timeoutMs: config.tuning.decisionTimeoutMs,
+          });
+          sendJson(res, 200, {
+            ok: true,
+            latencyMs: result.latencyMs,
+            inputTokens: result.inputTokens,
+          });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/agents/status') {
+          sendJson(res, 200, { agents: inspectLocalAgents() });
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/agents/install') {
+          const body = await readJsonBody(req);
+          const rawAgent = String(body.agent ?? '');
+          const validAgents: SupportedAgentId[] = ['claude-code', 'codex', 'cursor'];
+          if (!validAgents.includes(rawAgent as SupportedAgentId)) {
+            sendJson(res, 400, { error: 'Unsupported agent target' });
+            return;
+          }
+          const includeRules = body.includeRules !== false;
+          const reqLang: ResolvedLang = body.lang === 'zh-CN' ? 'zh-CN' : 'en';
+          const result = installAgentIntegration({
+            agent: rawAgent as SupportedAgentId,
+            includeRules,
+            lang: reqLang,
+          });
+          sendJson(res, 200, { result, agents: inspectLocalAgents() });
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/feedback/config') {
+          const rawLocale = parsedUrl.searchParams.get('locale');
+          const locale = rawLocale === 'zh-CN' ? 'zh-CN' : 'en-US';
+          const upstreamUrl = `${FEEDBACK_API_BASE}/${FEEDBACK_PUBLIC_KEY}/config?locale=${locale}`;
+          const upstream = await fetch(upstreamUrl, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            signal: AbortSignal.timeout(8000),
+          });
+          const data = await upstream.json().catch(() => ({}));
+          sendJson(res, upstream.status, data);
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/feedback/submit') {
+          const body = await readJsonBody(req, 64 * 1024);
+          const locale = body.locale === 'zh-CN' ? 'zh-CN' : 'en-US';
+          const payload = {
+            schema_version: body.schema_version,
+            security_revision: body.security_revision,
+            client_request_id: typeof body.client_request_id === 'string' && body.client_request_id.trim()
+              ? body.client_request_id.trim()
+              : crypto.randomUUID(),
+            fields: body.fields && typeof body.fields === 'object' ? body.fields : {},
+            context: {
+              locale,
+              entry_point: 'console-system-feedback',
+              app_version: version,
+              region: locale === 'zh-CN' ? 'cn' : 'global',
+            },
+            metadata: {
+              platform: process.platform,
+              node_version: process.version,
+            },
+          };
+          const upstreamUrl = `${FEEDBACK_API_BASE}/${FEEDBACK_PUBLIC_KEY}/submissions`;
+          const upstream = await fetch(upstreamUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(8000),
+          });
+          const data = await upstream.json().catch(() => ({}));
+          const retryAfter = upstream.headers.get('retry-after');
+          if (retryAfter && typeof data === 'object' && data !== null) {
+            (data as Record<string, unknown>).retryAfter = retryAfter;
+          }
+          sendJson(res, upstream.status, data);
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/more-products') {
+          const reqLang = parsedUrl.searchParams.get('lang') ?? options.lang;
+          const result = await fetchMoreProducts({ lang: reqLang });
+          sendJson(res, 200, result);
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/update/check') {
+          const force = parsedUrl.searchParams.get('force') === '1' || parsedUrl.searchParams.get('force') === 'true';
+          const result = await checkForUpdates({ currentVersion: version, force });
+          sendJson(res, 200, result);
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/update/upgrade') {
+          const result = await runGlobalUpgrade();
+          sendJson(res, result.ok ? 200 : 500, result);
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/desktop/install') {
+          const created = installDesktopShortcut();
+          sendJson(res, 200, created);
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/shutdown') {
+          sendJson(res, 200, { status: 'closing' });
+          setTimeout(() => {
+            server.close(() => process.exit(0));
+          }, 120);
+          return;
+        }
+
+        sendJson(res, 404, { error: 'Not found' });
+      } catch (error) {
+        sendJson(res, 500, { error: error instanceof Error ? error.message : String(error) });
+      }
+      return;
+    }
+
+    sendJson(res, 404, { error: 'Not found' });
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, LOOPBACK_HOST, () => resolve());
+  });
+
+  const addr = server.address();
+  if (!addr || typeof addr !== 'object') {
+    throw new Error('Failed to bind local UI server port');
+  }
+  boundPort = addr.port;
+  const url = `http://${LOOPBACK_HOST}:${boundPort}/?token=${token}`;
+
+  if (options.openBrowser !== false) {
+    if (options.appWindow) {
+      openInAppWindow(url);
+    } else {
+      openInDefaultBrowser(url);
+    }
+    scheduleIdleExit(120_000);
+  }
+
+  return {
+    url,
+    close: () => {
+      clearShutdownTimer();
+      return new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}

@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Local private files, temp scripts, profiles, logs, screenshots, tarballs
+.local/
+tmp/
+*.log
+*.tgz
+
+# Environment files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

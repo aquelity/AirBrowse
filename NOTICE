@@ -1,0 +1,7 @@
+AirBrowse
+Copyright 2026 Aquelity (Shanghai Danbohu Network Technology Co., Ltd.)
+
+This product is an independent original implementation licensed under the Apache License, Version 2.0.
+It uses third-party open-source dependencies declared in package.json (including playwright-core under Apache-2.0, @modelcontextprotocol/sdk under MIT, and zod under MIT).
+
+The names "AirBrowse", "Aquelity", "淡泊湖科技", and related brand marks or logos are not granted under the Apache-2.0 license. Using this project does not imply official endorsement, sponsorship, or affiliation with Aquelity or Shanghai Danbohu Network Technology Co., Ltd.

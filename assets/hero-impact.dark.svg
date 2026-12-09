@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 310" width="920" height="310" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="920" y2="310" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0F17" />
+      <stop offset="55%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#0D1917" />
+    </linearGradient>
+    <radialGradient id="glow1" cx="170" cy="40" r="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow2" cx="820" cy="270" r="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E4C78F" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#E4C78F" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="heroCard" x1="28" y1="66" x2="306" y2="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#11221D" />
+      <stop offset="100%" stop-color="#0C1724" />
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#46D6A0" />
+    </linearGradient>
+    <linearGradient id="amberGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#D97706" />
+      <stop offset="100%" stop-color="#E4C78F" />
+    </linearGradient>
+    <path id="mini-pane" d="M 64.5 356.4 L 122.5 189.6 Q 131 165 154.8 154.6 L 357.2 66.4 Q 381 56 372.5 80.6 L 314.5 247.4 Q 306 272 282.2 282.4 L 79.8 370.6 Q 56 381 64.5 356.4 Z" />
+    <clipPath id="cb"><use href="#mini-pane" /></clipPath>
+    <clipPath id="cf"><use href="#mini-pane" transform="translate(75 75)" /></clipPath>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="1" y="1" width="918" height="308" rx="20" fill="url(#bg)" stroke="#1F2937" stroke-width="1.5" />
+  <rect x="1" y="1" width="918" height="308" rx="20" fill="url(#glow1)" />
+  <rect x="1" y="1" width="918" height="308" rx="20" fill="url(#glow2)" />
+
+  <!-- Top Header -->
+  <g transform="translate(28 20) scale(0.0686) translate(-52 -52)">
+    <use href="#mini-pane" fill="#334155" />
+    <use href="#mini-pane" transform="translate(75 75)" fill="#10B981" fill-opacity="0.94" />
+    <g clip-path="url(#cf)"><g clip-path="url(#cb)"><rect x="120" y="120" width="275" height="275" fill="#7AF7E8" fill-opacity="0.65" /></g></g>
+  </g>
+  <text x="66" y="40" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="16" font-weight="700" fill="#F8FAFC">AirBrowse vs Playwright MCP<tspan dx="12" font-weight="400" fill="#334155">|</tspan><tspan dx="12" font-size="13" font-weight="500" fill="#94A3B8">Measured Cost Compression</tspan></text>
+
+  <!-- Right Pill -->
+  <rect x="656" y="20" width="236" height="28" rx="14" fill="#10B981" fill-opacity="0.14" stroke="#10B981" stroke-opacity="0.35" stroke-width="1" />
+  <circle cx="672" cy="34" r="4" fill="#46D6A0" />
+  <text x="684" y="38.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#6EE7B7">Measured · 130 Calls / 245 Steps</text>
+
+  <!-- Card 1: 95%+ Token Reduction -->
+  <rect x="28" y="66" width="278" height="184" rx="16" fill="url(#heroCard)" stroke="#46D6A0" stroke-opacity="0.50" stroke-width="1.5" />
+  <text x="48" y="96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">Token Usage Slashed</text>
+  <rect x="200" y="80" width="88" height="22" rx="11" fill="#46D6A0" fill-opacity="0.18" />
+  <text x="244" y="95" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#6EE7B7">MEASURED</text>
+
+  <text x="48" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, monospace" font-size="52" font-weight="800" letter-spacing="-2" fill="#FFFFFF">95%<tspan fill="#46D6A0" font-size="40">+</tspan></text>
+
+  <text x="48" y="182" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#94A3B8">Playwright MCP</text>
+  <rect x="144" y="173" width="142" height="8" rx="4" fill="#334155" />
+  <text x="48" y="202" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" font-weight="600" fill="#46D6A0">AirBrowse</text>
+  <rect x="144" y="193" width="142" height="8" rx="4" fill="#1E293B" />
+  <rect x="144" y="193" width="10" height="8" rx="4" fill="#46D6A0" />
+
+  <text x="48" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" font-weight="500" fill="#CBD5E1">Dual-funnel compression · Context-safe</text>
+
+  <!-- Card 2: 99% Noise Filtered -->
+  <rect x="321" y="66" width="278" height="184" rx="16" fill="#161D2A" stroke="#273244" stroke-width="1.2" />
+  <text x="341" y="96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">Page Noise Filtered</text>
+  <rect x="504" y="80" width="76" height="22" rx="11" fill="#46D6A0" fill-opacity="0.16" />
+  <text x="542" y="95" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#6EE7B7">NOISE</text>
+
+  <text x="341" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, monospace" font-size="52" font-weight="800" letter-spacing="-2" fill="#F8FAFC">99<tspan fill="#46D6A0" font-size="40">%</tspan></text>
+
+  <rect x="341" y="176" width="238" height="8" rx="4" fill="#273244" />
+  <rect x="341" y="176" width="235" height="8" rx="4" fill="url(#emeraldGrad)" />
+  <text x="341" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#F1F5F9">21.48 MB <tspan fill="#64748B" font-weight="400">→</tspan> <tspan fill="#46D6A0">223.2 KB</tspan></text>
+  <text x="341" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">Full DOM stays internal · Compact receipts</text>
+
+  <!-- Card 3: ~50% Fewer Turns -->
+  <rect x="614" y="66" width="278" height="184" rx="16" fill="#161D2A" stroke="#273244" stroke-width="1.2" />
+  <text x="634" y="96" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="13" font-weight="600" fill="#CBD5E1">LLM Turns Cut</text>
+  <rect x="797" y="80" width="76" height="22" rx="11" fill="#E4C78F" fill-opacity="0.16" />
+  <text x="835" y="95" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#E4C78F">TURNS</text>
+
+  <text x="634" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, monospace" font-size="52" font-weight="800" letter-spacing="-2" fill="#F8FAFC"><tspan font-size="40" fill="#E4C78F">~</tspan>50<tspan fill="#E4C78F" font-size="40">%</tspan></text>
+
+  <rect x="634" y="176" width="238" height="8" rx="4" fill="#273244" />
+  <rect x="634" y="176" width="118" height="8" rx="4" fill="url(#amberGrad)" />
+  <text x="634" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#F1F5F9">238 <tspan fill="#64748B" font-weight="400">→</tspan> <tspan fill="#E4C78F">130 calls</tspan> <tspan fill="#94A3B8" font-weight="500">(108 saved)</tspan></text>
+  <text x="634" y="232" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#94A3B8">Multi-step chains + 44.9% 0-AI fast-path</text>
+
+  <!-- Bottom Value Strip -->
+  <line x1="28" y1="268" x2="892" y2="268" stroke="#1F2937" stroke-width="1" />
+  <circle cx="44" cy="288" r="4.5" fill="#46D6A0" />
+  <text x="56" y="292.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#F8FAFC">Faster<tspan dx="10" font-size="12" font-weight="400" fill="#94A3B8">Fewer main-LLM round-trips</tspan></text>
+
+  <circle cx="316" cy="288" r="4.5" fill="#E4C78F" />
+  <text x="328" y="292.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#F8FAFC">Cheaper<tspan dx="10" font-size="12" font-weight="400" fill="#94A3B8">Two-layer compression, free-tier ready</tspan></text>
+
+  <circle cx="658" cy="288" r="4.5" fill="#60A5FA" />
+  <text x="670" y="292.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#F8FAFC">Context-Safe<tspan dx="10" font-size="12" font-weight="400" fill="#94A3B8">No premature compaction</tspan></text>
+</svg>

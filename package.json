@@ -1,0 +1,68 @@
+{
+  "name": "@aquelity/airbrowse",
+  "version": "0.1.0",
+  "description": "Browser automation MCP for AI agents — filters 99% of page noise and cuts ~50% of LLM turns, slashing token usage by 95%+ vs Playwright MCP.",
+  "author": "Brooks (Aquelity)",
+  "homepage": "https://github.com/aquelity/AirBrowse#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aquelity/AirBrowse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aquelity/AirBrowse/issues"
+  },
+  "keywords": [
+    "mcp",
+    "browser-automation",
+    "playwright",
+    "ai-agent",
+    "low-context",
+    "gemini",
+    "codex",
+    "claude-code",
+    "airbrowse"
+  ],
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "airbrowse": "dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "dist",
+    "assets/icons",
+    "assets/products",
+    "assets/social",
+    "assets/logo.svg",
+    "LICENSE",
+    "NOTICE",
+    "README.md",
+    "README.zh-CN.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx src/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "benchmark": "tsx scripts/benchmark/run.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "playwright-core": "^1.52.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}
