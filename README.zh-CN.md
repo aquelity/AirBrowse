@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License Apache-2.0" src="https://img.shields.io/badge/License-Apache--2.0-0F766E"></a>
-  <img alt="Node.js >= 20" src="https://img.shields.io/badge/Node.js-%3E%3D20-16A34A">
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-%3E%3D20-16A34A">
   <img alt="Protocol MCP" src="https://img.shields.io/badge/Protocol-MCP-2563EB">
   <img alt="Languages ZH-CN | EN" src="https://img.shields.io/badge/Languages-ZH--CN%20%7C%20EN-16A34A">
   <img alt="Aquelity Open-Source AI Tools" src="https://img.shields.io/badge/Aquelity-AI%20Tools-EA580C">
