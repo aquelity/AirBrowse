@@ -41,12 +41,12 @@
     <use href="#mini-pane" transform="translate(75 75)" fill="#10B981" fill-opacity="0.92" />
     <g clip-path="url(#cf)"><g clip-path="url(#cb)"><rect x="120" y="120" width="275" height="275" fill="#5EEAD4" fill-opacity="0.55" /></g></g>
   </g>
-  <text x="66" y="40" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#0F172A">AirBrowse vs Playwright MCP<tspan dx="12" font-weight="400" fill="#CBD5E1">|</tspan><tspan dx="12" font-size="13" font-weight="500" fill="#64748B">核心压缩效果实测一览</tspan></text>
+  <text x="66" y="40" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="700" fill="#0F172A">AirBrowse vs 传统整页快照<tspan dx="12" font-weight="400" fill="#CBD5E1">|</tspan><tspan dx="12" font-size="13" font-weight="500" fill="#64748B">核心压缩效果实测一览</tspan></text>
 
   <!-- Right Pill -->
   <rect x="652" y="20" width="240" height="28" rx="14" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1" />
   <circle cx="668" cy="34" r="4" fill="#10B981" />
-  <text x="680" y="38.5" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="11.5" font-weight="600" fill="#065F46">真实跨站实测 · 130 次 / 245 步</text>
+  <text x="680" y="38.5" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="11.5" font-weight="600" fill="#065F46">真实跨站实测 · 222 次 / 389 步</text>
 
   <!-- Card 1: 95%+ Token Reduction (Primary Dark Highlight) -->
   <rect x="28" y="66" width="278" height="184" rx="16" fill="url(#heroCard)" stroke="#10B981" stroke-opacity="0.45" stroke-width="1.5" />
@@ -57,7 +57,7 @@
   <text x="48" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, monospace" font-size="52" font-weight="800" letter-spacing="-2" fill="#FFFFFF">95%<tspan fill="#34D399" font-size="40">+</tspan></text>
 
   <!-- Visual comparison bars -->
-  <text x="48" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11" fill="#94A3B8">Playwright MCP</text>
+  <text x="48" y="182" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11" fill="#94A3B8">原始页面快照</text>
   <rect x="144" y="173" width="142" height="8" rx="4" fill="#334155" />
   <text x="48" y="202" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif" font-size="11" font-weight="600" fill="#34D399">AirBrowse</text>
   <rect x="144" y="193" width="142" height="8" rx="4" fill="#1E293B" />
@@ -76,22 +76,22 @@
   <!-- Payload mini bar -->
   <rect x="341" y="176" width="238" height="8" rx="4" fill="#E2E8F0" />
   <rect x="341" y="176" width="235" height="8" rx="4" fill="url(#emeraldGrad)" />
-  <text x="341" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#0F172A">21.48 MB <tspan fill="#94A3B8" font-weight="400">→</tspan> <tspan fill="#059669">223.2 KB</tspan></text>
+  <text x="341" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12" font-weight="700" fill="#0F172A">36.74 MB <tspan fill="#94A3B8" font-weight="400">→</tspan> <tspan fill="#059669">353.4 KB</tspan></text>
   <text x="341" y="232" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#64748B">整页 DOM 留内部 · 仅回传精简回执</text>
 
-  <!-- Card 3: ~50% Fewer Turns -->
+  <!-- Card 3: 40%+ Fewer Turns -->
   <rect x="614" y="66" width="278" height="184" rx="16" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
-  <text x="634" y="96" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#475569">交互轮次压缩约</text>
+  <text x="634" y="96" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', 'Microsoft YaHei', sans-serif" font-size="13" font-weight="600" fill="#475569">交互轮次压缩</text>
   <rect x="797" y="80" width="76" height="22" rx="11" fill="#FEF3C7" />
   <text x="835" y="95" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="11" font-weight="700" fill="#B45309">TURNS</text>
 
-  <text x="634" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, monospace" font-size="52" font-weight="800" letter-spacing="-2" fill="#0F172A"><tspan font-size="40" fill="#D97706">~</tspan>50<tspan fill="#D97706" font-size="40">%</tspan></text>
+  <text x="634" y="156" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, monospace" font-size="52" font-weight="800" letter-spacing="-2" fill="#0F172A">40%<tspan fill="#D97706" font-size="40">+</tspan></text>
 
   <!-- Turns mini bar -->
   <rect x="634" y="176" width="238" height="8" rx="4" fill="#E2E8F0" />
-  <rect x="634" y="176" width="118" height="8" rx="4" fill="url(#amberGrad)" />
-  <text x="634" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="12" font-weight="700" fill="#0F172A">238 次 <tspan fill="#94A3B8" font-weight="400">→</tspan> <tspan fill="#D97706">130 次</tspan> <tspan fill="#64748B" font-weight="500">(省 108 次)</tspan></text>
-  <text x="634" y="232" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#64748B">多步短链编排 + 44.9% 零 AI 直通</text>
+  <rect x="634" y="176" width="98" height="8" rx="4" fill="url(#amberGrad)" />
+  <text x="634" y="204" font-family="ui-monospace, SFMono-Regular, Menlo, 'PingFang SC', monospace" font-size="12" font-weight="700" fill="#0F172A">376 次 <tspan fill="#94A3B8" font-weight="400">→</tspan> <tspan fill="#D97706">222 次</tspan> <tspan fill="#64748B" font-weight="500">(省 154 次)</tspan></text>
+  <text x="634" y="232" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#64748B">多步短链编排 + 59.6% 零 AI 直通</text>
 
   <!-- Bottom Value Strip -->
   <line x1="28" y1="268" x2="892" y2="268" stroke="#E2E8F0" stroke-width="1" />

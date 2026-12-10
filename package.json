@@ -1,7 +1,7 @@
 {
   "name": "@aquelity/airbrowse",
-  "version": "0.1.0",
-  "description": "Browser automation MCP for AI agents — filters 99% of page noise and cuts ~50% of LLM turns, slashing token usage by 95%+ vs Playwright MCP.",
+  "version": "0.1.1",
+  "description": "Browser automation MCP for AI agents — filters 99% of page noise and cuts 40%+ of LLM turns, slashing browser context tokens by 95%+ vs. raw page snapshots.",
   "author": "Brooks (Aquelity)",
   "homepage": "https://github.com/aquelity/AirBrowse#readme",
   "repository": {
