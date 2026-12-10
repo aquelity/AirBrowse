@@ -225,7 +225,11 @@ export function aggregateStats(
     .filter((event) => event.provider === 'google' && isSameLocalDay(event.ts, now))
     .reduce((sum, event) => sum + Math.max(0, event.decisionCalls), 0);
 
-  const baselineTurns = totalCalls + savedMainModelTurns;
+  const multiStepEvents = events.filter(
+    (event) => event.tool === 'browser_run_steps' || event.savedMainModelTurns > 0
+  );
+  const multiStepCalls = multiStepEvents.length;
+  const baselineTurns = multiStepCalls + savedMainModelTurns;
   const turnsReductionPct =
     baselineTurns > 0 ? Number(((savedMainModelTurns / baselineTurns) * 100).toFixed(1)) : 0;
   const totalSavedBytes = Math.max(0, totalRawSnapshotBytes - totalReturnedBytes);
@@ -241,6 +245,7 @@ export function aggregateStats(
   return {
     window,
     totalCalls,
+    multiStepCalls,
     totalSteps,
     savedMainModelTurns,
     baselineTurns,

@@ -70,6 +70,7 @@ export interface StatusBuckets {
 export interface StatsSummary {
   window: MetricWindow;
   totalCalls: number;
+  multiStepCalls: number;
   totalSteps: number;
   savedMainModelTurns: number;
   baselineTurns: number;

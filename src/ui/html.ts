@@ -1849,9 +1849,9 @@ airbrowse stats       # Print terminal savings summary</pre>
         emptyRefreshBtn: '刷新数据',
         kpiTokens: '累计节省 Tokens',
         heroLive: '实时同步',
-        kpiTurns: '省下主模型轮次',
+        kpiTurns: '多步轮次压缩',
         kpiTurnsUnit: '轮',
-        kpiTurnsSub: (steps, calls, base) => '累计执行 ' + steps + ' 步 · ' + calls + ' 次调用（原需 ' + base + ' 轮）',
+        kpiTurnsSub: (steps, calls, base) => '多步任务 ' + calls + ' 次调用（原需 ' + base + ' 轮）· 累计 ' + steps + ' 步',
         kpiPayload: '拦截页面载荷',
         kpiSavedBytes: (b) => b + ' 已拦截',
         kpiPayloadSub: (raw, ret, tok) => raw + ' → ' + ret + '（估算拦截 ~' + tok + ' tokens）',
@@ -1881,8 +1881,8 @@ airbrowse stats       # Print terminal savings summary</pre>
         distillChartSub: (n) => '最近 ' + n + ' 次调用（虚线为 3,500 tokens 免费层安全线）',
         distillChartPill: (okCount, total) => okCount + '/' + total + ' 稳守红线',
         distillNoCalls: '当前窗口暂无判断模型调用（全部走确定性零成本直通）',
-        turnsCompareTitle: '主模型交互轮次对比',
-        turnsCompareBase: '传统逐轮操作（单步原子基线）',
+        turnsCompareTitle: '多步轮次压缩对比',
+        turnsCompareBase: '多步任务逐轮基线（单步原子）',
         turnsCompareUnit: '轮',
         statusTitle: '执行结果与安全防护分布',
         statusCompleted: '一次完成',
@@ -2064,14 +2064,14 @@ airbrowse stats       # Print terminal savings summary</pre>
         funnelTitle: '成本压缩双漏斗',
         funnelSub: '从原始网页到昂贵主模型的逐层噪音过滤与轮次压缩',
         funnelBadgeNoise: (pct) => '拦截噪音 ' + pct + '%',
-        funnelBadgeTurns: (pct) => '省下轮次 ' + pct + '%',
+        funnelBadgeTurns: (pct) => '多步轮次压缩 ' + pct + '%',
         funnelLeftTitle: '上下文噪音过滤',
-        funnelRightTitle: '交互轮次压缩',
+        funnelRightTitle: '多步轮次压缩',
         funnelRawLbl: '原始网页完整载荷',
         funnelDistillLbl: '蒸馏送入判断模型',
         funnelFinalLbl: '最终进入主模型',
         funnelStepsLbl: '底层浏览器动作',
-        funnelCallsLbl: '主模型实际调用',
+        funnelCallsLbl: '多步实际调用',
         funnelDecLbl: '判断模型兜底',
         funnelArrowDistill: (pct) => '本地 DOM 蒸馏，过滤 <strong class="funnel-hl-orange">' + pct + '%</strong> 无关节点',
         funnelArrowReturn: (pct) => pct ? ('零输出语义决策 + 精简结果回执，再过滤 <strong class="funnel-hl-orange">' + pct + '%</strong>') : '零输出语义决策 + 精简结果回执',
@@ -2116,9 +2116,9 @@ airbrowse stats       # Print terminal savings summary</pre>
         emptyRefreshBtn: 'Refresh Data',
         kpiTokens: 'Total Saved Tokens',
         heroLive: 'Live',
-        kpiTurns: 'Saved LLM Turns',
+        kpiTurns: 'Multi-Step Turn Reduction',
         kpiTurnsUnit: '',
-        kpiTurnsSub: (steps, calls, base) => steps + ' steps · ' + calls + ' calls (vs ' + base + ' baseline turns)',
+        kpiTurnsSub: (steps, calls, base) => 'Multi-step: ' + calls + ' calls (vs ' + base + ' baseline) · ' + steps + ' total steps',
         kpiPayload: 'Context Payload Saved',
         kpiSavedBytes: (b) => b + ' filtered',
         kpiPayloadSub: (raw, ret, tok) => raw + ' → ' + ret + ' (~' + tok + ' est. tokens)',
@@ -2148,8 +2148,8 @@ airbrowse stats       # Print terminal savings summary</pre>
         distillChartSub: (n) => 'Last ' + n + ' decision calls (dashed = 3,500 free-tier guard)',
         distillChartPill: (okCount, total) => okCount + '/' + total + ' Under 3.5k',
         distillNoCalls: 'No decision API calls in this window (100% deterministic fast-path)',
-        turnsCompareTitle: 'Main LLM Turns Comparison',
-        turnsCompareBase: 'Traditional Step-by-Step (1 Action / Turn)',
+        turnsCompareTitle: 'Multi-Step Turn Reduction',
+        turnsCompareBase: 'Multi-Step Baseline (1 Action / Turn)',
         turnsCompareUnit: 'turns',
         statusTitle: 'Execution & Safety Guard Outcomes',
         statusCompleted: 'Completed',
@@ -2331,14 +2331,14 @@ airbrowse stats       # Print terminal savings summary</pre>
         funnelTitle: 'Cost Compression Funnels',
         funnelSub: 'Layer-by-layer context noise filtering and interaction turn reduction',
         funnelBadgeNoise: (pct) => pct + '% noise blocked',
-        funnelBadgeTurns: (pct) => pct + '% fewer turns',
+        funnelBadgeTurns: (pct) => 'Multi-step -' + pct + '% turns',
         funnelLeftTitle: 'Context Noise Filtering',
-        funnelRightTitle: 'Interaction Turn Reduction',
+        funnelRightTitle: 'Multi-Step Turn Reduction',
         funnelRawLbl: 'Raw Page Payload',
         funnelDistillLbl: 'Distilled to Decision AI',
         funnelFinalLbl: 'Returned to Main LLM',
         funnelStepsLbl: 'Browser Actions Executed',
-        funnelCallsLbl: 'Main LLM Tool Calls',
+        funnelCallsLbl: 'Multi-Step Tool Calls',
         funnelDecLbl: 'Decision AI Fallback',
         funnelArrowDistill: (pct) => 'Local DOM distiller strips <strong class="funnel-hl-orange">' + pct + '%</strong> noise',
         funnelArrowReturn: (pct) => pct ? ('Zero-output selection + compact receipt, cuts <strong class="funnel-hl-orange">' + pct + '%</strong>') : 'Zero-output selection + compact receipt',
@@ -3039,7 +3039,7 @@ airbrowse stats       # Print terminal savings summary</pre>
 
       const baseCallsRaw = s.baselineTurns || s.totalSteps || 0;
       const baseCallsDenom = Math.max(1, baseCallsRaw);
-      const actualCalls = s.totalCalls || 0;
+      const actualCalls = (s.multiStepCalls ?? s.totalCalls) || 0;
       const aiProviderCalls = (s.byProvider || [])
         .filter((r) => r.name !== 'deterministic' && r.name !== 'none' && !r.name.startsWith('none/'))
         .reduce((sum, r) => sum + (r.calls || 0), 0);
@@ -3146,10 +3146,11 @@ airbrowse stats       # Print terminal savings summary</pre>
 
     function renderTurnsAndStatusCard(s) {
       const L = t();
+      const multiCalls = (s.multiStepCalls ?? s.totalCalls) || 0;
       document.getElementById('val-compare-base').textContent = s.baselineTurns + ' ' + L.turnsCompareUnit;
-      document.getElementById('val-compare-sb').textContent = s.totalCalls + ' ' + L.turnsCompareUnit;
+      document.getElementById('val-compare-sb').textContent = multiCalls + ' ' + L.turnsCompareUnit;
       document.getElementById('turns-compare-badge').textContent = '-' + s.turnsReductionPct + '%';
-      const ratio = s.baselineTurns > 0 ? Math.max(8, Math.round((s.totalCalls / s.baselineTurns) * 100)) : 100;
+      const ratio = s.baselineTurns > 0 ? Math.max(8, Math.round((multiCalls / s.baselineTurns) * 100)) : 100;
       document.getElementById('bar-compare-sb').style.width = ratio + '%';
 
       const b = s.statusBuckets || { completed: s.totalCalls, earlyStop: 0, verificationFailed: 0, otherError: 0 };
@@ -3226,7 +3227,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       animateKpiValue('turns-pct', s.turnsReductionPct, 2600, (v) => {
         document.getElementById('val-turns-pct').textContent = '-' + Math.round(v) + '%';
       });
-      document.getElementById('sub-kpi-turns').textContent = L.kpiTurnsSub(s.totalSteps, s.totalCalls, s.baselineTurns);
+      document.getElementById('sub-kpi-turns').textContent = L.kpiTurnsSub(s.totalSteps, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns);
       document.getElementById('spark-turns').innerHTML =
         '<svg viewBox="0 0 220 26" width="100%" height="26"><path d="M2 22 L44 19 L88 18 L132 13 L176 9 L218 4" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"/><circle cx="218" cy="4" r="3" fill="#10b981"/></svg>';
 
@@ -4174,7 +4175,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       drawGlassCard(k2x, row1Y, kpiW, row1H, 16);
       ctx.fillStyle = C.muted;
       ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(isZh ? '省下主模型轮次' : 'Saved LLM Turns', k2x + 18, row1Y + 28);
+      ctx.fillText(isZh ? '多步轮次压缩' : 'Multi-Step Turn Reduction', k2x + 18, row1Y + 28);
       ctx.fillStyle = C.subtle;
       ctx.font = '500 10.5px ' + fontMono;
       ctx.textAlign = 'right';
@@ -4210,7 +4211,7 @@ airbrowse stats       # Print terminal savings summary</pre>
 
       ctx.fillStyle = C.muted;
       ctx.font = '11.5px ' + fontSans;
-      ctx.fillText(fitText(L.kpiTurnsSub(s.totalSteps, s.totalCalls, s.baselineTurns), kpiW - 36, '11.5px ' + fontSans), k2x + 18, row1Y + 130);
+      ctx.fillText(fitText(L.kpiTurnsSub(s.totalSteps, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns), kpiW - 36, '11.5px ' + fontSans), k2x + 18, row1Y + 130);
 
       // KPI 3: Avg Distill Input
       const k3x = PAD + (kpiW + GAP) * 2;
@@ -4458,7 +4459,7 @@ airbrowse stats       # Print terminal savings summary</pre>
 
       const baseCalls = s.baselineTurns || s.totalSteps || 0;
       const baseDenom = Math.max(1, baseCalls);
-      const actualCalls = s.totalCalls || 0;
+      const actualCalls = (s.multiStepCalls ?? s.totalCalls) || 0;
       const aiCalls = (s.byProvider || [])
         .filter((r) => r.name !== 'deterministic' && r.name !== 'none' && !r.name.startsWith('none/'))
         .reduce((sum, r) => sum + (r.calls || 0), 0);

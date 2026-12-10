@@ -21,12 +21,12 @@
 
 <p align="center"><strong>Helping more people try AI, learn to harness it, and get lasting value from it.</strong></p>
 
-> **AirBrowse** is a faster, cheaper browser automation MCP built for AI agents — using **local DOM distillation, deterministic fast-paths, and multi-step chaining** to filter **99%** of page noise and cut **40%+** of LLM round-trips (with a **zero-output decision AI** as a low-cost fallback for complex cases), slashing browser context tokens by **95%+** vs. raw page snapshots for faster, cheaper, context-safe runs.
+> **AirBrowse** is a faster, cheaper browser automation MCP built for AI agents — using **local DOM distillation, deterministic fast-paths, and multi-step chaining** to filter **99%** of page noise and cut **70%+** of turns in multi-step flows (with a **zero-output decision AI** as a low-cost fallback for complex cases), slashing browser context tokens by **95%+** vs. raw page snapshots for faster, cheaper, context-safe runs.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/hero-impact.dark.svg">
-    <img src="assets/hero-impact.svg" width="880" alt="AirBrowse Context Compression: 95%+ browser context token reduction vs. raw page snapshots, 99% page noise filtered, 40%+ fewer LLM turns">
+    <img src="assets/hero-impact.svg" width="880" alt="AirBrowse Context Compression: 95%+ browser context token reduction vs. raw page snapshots, 99% page noise filtered, 70%+ fewer turns in multi-step flows">
   </picture>
 </p>
 
@@ -101,7 +101,7 @@ When AI agents automate real web apps, traditional browser MCPs create two hidde
 **AirBrowse eliminates both with two-layer cost compression**:
 
 - **Layer 1 — Context Noise Filtering (-99% payload)**: Keeps raw DOM snapshots inside the tool, distills interactive candidates locally to **1,500–3,500 tokens**, delegates semantic selection to a zero-output decision model (Google Gemini Decision 1 or JEV / System One), and returns only a few hundred bytes of compact receipts and page feedback to your main LLM.
-- **Layer 2 — Interaction Turn Reduction (40%+ fewer turns)**: Chains multi-step form fills, clicks, uploads, waits, and checks into a single `browser_run_steps` turn. Deterministic matches run with **0 AI calls**, dramatically cutting latency and main-LLM invocation costs.
+- **Layer 2 — Multi-Step Turn Reduction (70%+ fewer turns in multi-step flows)**: Chains multi-step form fills, clicks, uploads, waits, and checks into a single `browser_run_steps` turn. Deterministic matches run with **0 AI calls**, dramatically cutting latency and main-LLM invocation costs.
 
 
 ## How It Compares
@@ -111,7 +111,7 @@ When AI agents automate real web apps, traditional browser MCPs create two hidde
 | Playwright MCP | Fine-grained atomic browser tools | Returns full accessibility trees per step; bloats long sessions | Keeps full DOM internal; local distiller + decision AI cuts 95%–99% of raw page payload |
 | Chrome DevTools MCP | Browser debugging, network & profiling | Heavy tool schemas and verbose inspection payloads | Focused on web actions & forms with 5 compact tools (~1k schema tokens) |
 | Vision / Computer Use | Screenshot-driven UI control | High latency and high token cost per screenshot | Structured DOM distillation + deterministic fast-path at millisecond speed |
-| **AirBrowse** | **Low-context, deterministic web automation** | **99% noise filtered + 40%+ fewer turns** | **Fast, cheap, safe early-stop, plus built-in local savings console** |
+| **AirBrowse** | **Low-context, deterministic web automation** | **99% noise filtered + 70%+ multi-step turn reduction** | **Fast, cheap, safe early-stop, plus built-in local savings console** |
 
 ### I already use Playwright MCP — why add AirBrowse?
 
@@ -144,7 +144,7 @@ AirBrowse is powered by `playwright-core` under the hood and coexists cleanly wi
 | Metric | Traditional Step-by-Step Baseline | AirBrowse Measured | Reduction |
 | ------ | --------------------------------- | ------------------ | --------- |
 | Browser payload sent to main LLM | 36.74 MB (~9.63M tokens) | **353.4 KB (~0.09M tokens)** | **-99.1%** |
-| Main LLM tool turns | 376 calls | **222 calls** | **-41.0% (154 saved)** |
+| Multi-step turn reduction (`browser_run_steps`) | 213 turns | **59 turns** | **-72.3% (154 saved)** |
 | Deterministic 0-AI fast-path steps | 0 steps | **232 / 389 steps (59.6%)** | 0 decision tokens |
 | Avg decision distill input | — | **1,080 tokens / call** | Well under 3,500 guard |
 | Est. cumulative decision cost | — | **$0.0168** (156 requests) | 1.56% of daily free tier |
