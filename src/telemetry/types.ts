@@ -44,6 +44,7 @@ export interface DailyTrendPoint {
   date: string;
   label: string;
   calls: number;
+  decisionCalls: number;
   steps: number;
   savedBytes: number;
   rawBytes: number;

@@ -137,6 +137,7 @@ export function buildDailySeries(
       date: key,
       label,
       calls: b.calls,
+      decisionCalls: b.decisionCalls,
       steps: b.steps,
       savedBytes,
       rawBytes: b.rawBytes,

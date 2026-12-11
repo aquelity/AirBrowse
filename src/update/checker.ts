@@ -1,10 +1,50 @@
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
 export const DEFAULT_PACKAGE_NAME = '@aquelity/airbrowse';
 const CACHE_TTL_MS = 30 * 60 * 1000;
+
+export type PackageManager = 'pnpm' | 'npm';
+
+export function detectPackageManager(scriptPath?: string): PackageManager {
+  const candidates = scriptPath !== undefined
+    ? [scriptPath]
+    : [
+        process.argv[1],
+        (() => {
+          try {
+            return fileURLToPath(import.meta.url);
+          } catch {
+            return '';
+          }
+        })(),
+      ];
+
+  for (const p of candidates) {
+    if (!p || !p.trim()) continue;
+    const normalized = p.replace(/\\/g, '/').toLowerCase();
+    if (
+      normalized.includes('/pnpm/') ||
+      normalized.includes('/.pnpm/') ||
+      normalized.includes('/pnpm-global/')
+    ) {
+      return 'pnpm';
+    }
+  }
+  return 'npm';
+}
+
+export function getUpgradeCommand(
+  packageName: string = DEFAULT_PACKAGE_NAME,
+  pm: PackageManager = detectPackageManager()
+): string {
+  return pm === 'pnpm'
+    ? `pnpm add -g ${packageName}@latest`
+    : `npm install -g ${packageName}@latest`;
+}
 
 export interface UpdateCheckResult {
   packageName: string;
@@ -92,13 +132,15 @@ export function clearUpdateCache(): void {
 export async function checkForUpdates(options: {
   currentVersion: string;
   packageName?: string;
+  packageManager?: PackageManager;
   force?: boolean;
   fetchImpl?: typeof fetch;
   now?: number;
 }): Promise<UpdateCheckResult> {
   const packageName = options.packageName ?? DEFAULT_PACKAGE_NAME;
   const currentVersion = options.currentVersion.trim() || '0.1.0';
-  const upgradeCommand = `npm install -g ${packageName}@latest`;
+  const pm = options.packageManager ?? detectPackageManager();
+  const upgradeCommand = getUpgradeCommand(packageName, pm);
   const now = options.now ?? Date.now();
   const cacheKey = `${packageName}@${currentVersion}`;
 
@@ -180,21 +222,38 @@ export async function checkForUpdates(options: {
   }
 }
 
+export type ExecFileLike = (
+  file: string,
+  args: readonly string[],
+  options: {
+    timeout?: number;
+    maxBuffer?: number;
+    windowsHide?: boolean;
+    shell?: boolean;
+  }
+) => Promise<{ stdout: string; stderr: string }>;
+
 export async function runGlobalUpgrade(options?: {
   packageName?: string;
   platform?: NodeJS.Platform;
+  packageManager?: PackageManager;
+  execFileImpl?: ExecFileLike;
 }): Promise<UpgradeExecutionResult> {
   const packageName = options?.packageName ?? DEFAULT_PACKAGE_NAME;
   const platform = options?.platform ?? process.platform;
-  const npmBin = platform === 'win32' ? 'npm.cmd' : 'npm';
-  const args = ['install', '-g', `${packageName}@latest`];
-  const command = `npm install -g ${packageName}@latest`;
+  const pm = options?.packageManager ?? detectPackageManager();
+  const isWin = platform === 'win32';
+  const bin = pm === 'pnpm' ? (isWin ? 'pnpm.cmd' : 'pnpm') : (isWin ? 'npm.cmd' : 'npm');
+  const args = pm === 'pnpm' ? ['add', '-g', `${packageName}@latest`] : ['install', '-g', `${packageName}@latest`];
+  const command = getUpgradeCommand(packageName, pm);
+  const runExec: ExecFileLike = options?.execFileImpl ?? (execFileAsync as unknown as ExecFileLike);
 
   try {
-    const { stdout, stderr } = await execFileAsync(npmBin, args, {
+    const { stdout, stderr } = await runExec(bin, args, {
       timeout: 90_000,
       maxBuffer: 2 * 1024 * 1024,
       windowsHide: true,
+      shell: isWin,
     });
     clearUpdateCache();
     const combined = [stdout, stderr].filter(Boolean).join('\n').trim();

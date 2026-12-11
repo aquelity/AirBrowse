@@ -530,7 +530,8 @@ export function buildDashboardHtml(options: {
     .about-brand-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
     .about-brand-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .about-update-box { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
-    .update-status-pill { font-size: 12px; font-weight: 550; padding: 4px 10px; border-radius: var(--r-pill); background: var(--inset-bg); color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
+    .about-update-box .btn { height: 28px; padding: 0 12px; font-size: 12px; line-height: 1; border-radius: var(--r-pill); box-sizing: border-box; }
+    .update-status-pill { display: inline-flex; align-items: center; height: 28px; box-sizing: border-box; font-size: 12px; font-weight: 550; line-height: 1; padding: 0 12px; border-radius: var(--r-pill); background: var(--inset-bg); color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
     .update-status-pill.is-new { background: var(--accent-soft, rgba(14, 165, 233, 0.12)); color: var(--accent, #0284c7); box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.28); }
     .update-status-pill.is-ok { background: var(--emerald-soft); color: var(--emerald-ink); box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.25); }
     .about-brand-logo { width: 38px; height: 38px; flex-shrink: 0; }
@@ -1130,7 +1131,6 @@ export function buildDashboardHtml(options: {
             </div>
             <div class="kpi-main">
               <span class="kpi-value num" id="val-cost">0</span>
-              <span class="badge badge-slate num" id="val-quota-pct">0%</span>
             </div>
             <div id="bars-quota" style="height:26px;display:flex;align-items:flex-end;gap:4px;margin-bottom:6px;"></div>
             <div class="kpi-sub num" id="sub-kpi-cost"></div>
@@ -1861,11 +1861,8 @@ airbrowse stats       # Print terminal savings summary</pre>
         kpiDistillSub: '稳守 Google 50k TPM 免费层安全线',
         kpiCost: '判断模型调用',
         kpiCostVal: (n) => n + ' 次',
-        kpiQuotaPct: (p) => p + '% 日额度',
-        kpiBadgeLocal: '本地零费用',
-        kpiBadgeZeroOut: '0 输出 Token',
-        kpiCostSubGoogle: (tok, used) => '累计输入 ' + tok + ' tokens · 今日 ' + used + ' / 10,000 RPD',
-        kpiCostSubOther: (tok) => '累计输入 ' + tok + ' tokens · 0 输出 Token',
+        kpiCostSub: (tok) => '累计输入 ' + tok + ' tokens',
+        kpiCallsBarTip: (label, n) => label + ' · ' + n + ' 次',
         trendModeBytes: '载荷与调用',
         trendModeRate: '每日压缩率',
         rateTitle: (d) => '近 ' + d + ' 天每日平均压缩率',
@@ -1946,16 +1943,16 @@ airbrowse stats       # Print terminal savings summary</pre>
         consoleNoticeDesc: '使用 AirBrowse MCP 时无需保持此窗口打开。关闭控制台不会影响 AI 调用浏览器，也不会停止本地省 Token 数据统计；需要看数据或调配置时再从桌面图标打开即可。',
         consoleNoticeBtn: '知道了，不再提示',
         updateBannerTitle: '发现 AirBrowse 新版本 v{latest}',
-        updateBannerDesc: '当前版本 v{current}，点击更新将自动升级本地客户端与 MCP 服务（升级后重启生效）。',
+        updateBannerDesc: '当前版本 v{current}，点击更新将自动升级本地控制台与 MCP 服务（升级完成后，请重启控制台及已接入的 AI 客户端以生效）。',
         updateBtnNow: '立即更新',
-        updateBtnUpgradeTo: '升级至 v{latest}',
+        updateBtnUpgradeTo: '升级',
         updateBtnCheck: '检查更新',
         updateBtnChecking: '检查中...',
         updateBtnUpgrading: '正在升级...',
         updateBtnDismiss: '关闭',
         updateStatusLatest: '已是最新',
         updateStatusNew: '有新版本 v{latest}',
-        updateStatusDone: '已升级至 v{latest}，重启后生效',
+        updateStatusDone: '已升级至 v{latest}，请重启控制台与 AI 客户端',
         updateToastLatest: '当前 v{current} 已是最新版本',
         updateToastUnavailable: '暂未检测到线上新版本（离线或尚未发布）',
         updateToastSuccess: '已更新到最新版本，请重启控制台与 AI 客户端中的 MCP 服务',
@@ -2128,11 +2125,8 @@ airbrowse stats       # Print terminal savings summary</pre>
         kpiDistillSub: 'Safe for Google 50k TPM free tier',
         kpiCost: 'Decision Model Calls',
         kpiCostVal: (n) => String(n),
-        kpiQuotaPct: (p) => p + '% RPD',
-        kpiBadgeLocal: 'Local Free',
-        kpiBadgeZeroOut: '0 Output Tok',
-        kpiCostSubGoogle: (tok, used) => tok + ' input tok · Today ' + used + ' / 10k RPD',
-        kpiCostSubOther: (tok) => tok + ' input tok · 0 output tokens',
+        kpiCostSub: (tok) => 'Input ' + tok + ' tokens',
+        kpiCallsBarTip: (label, n) => label + ' · ' + n + ' calls',
         trendModeBytes: 'Payload & Calls',
         trendModeRate: 'Compression %',
         rateTitle: (d) => d + '-Day Avg Compression Rate',
@@ -2213,16 +2207,16 @@ airbrowse stats       # Print terminal savings summary</pre>
         consoleNoticeDesc: 'AirBrowse MCP runs independently in the background. Closing this window will not affect browser automation or stop local token-savings tracking—reopen it from your desktop shortcut whenever you want to view stats or change settings.',
         consoleNoticeBtn: "Got it, don't show again",
         updateBannerTitle: 'AirBrowse v{latest} is available',
-        updateBannerDesc: 'You are on v{current}. Click Update to upgrade both the local Console and MCP server (restart required).',
+        updateBannerDesc: 'You are on v{current}. Click Update to upgrade both the local Console and MCP server (restart the Console and your AI clients afterward to apply).',
         updateBtnNow: 'Update Now',
-        updateBtnUpgradeTo: 'Upgrade to v{latest}',
+        updateBtnUpgradeTo: 'Upgrade',
         updateBtnCheck: 'Check Updates',
         updateBtnChecking: 'Checking...',
         updateBtnUpgrading: 'Upgrading...',
         updateBtnDismiss: 'Dismiss',
         updateStatusLatest: 'Up to date',
         updateStatusNew: 'v{latest} available',
-        updateStatusDone: 'Upgraded to v{latest} — restart to apply',
+        updateStatusDone: 'Upgraded to v{latest} — restart Console & AI clients',
         updateToastLatest: 'v{current} is already up to date',
         updateToastUnavailable: 'Could not reach npm registry (offline or not yet published)',
         updateToastSuccess: 'Upgrade complete — restart the Console and MCP server to use the new version',
@@ -3255,29 +3249,22 @@ airbrowse stats       # Print terminal savings summary</pre>
       animateKpiValue('decision-calls', s.totalDecisionCalls, 2600, (v) => {
         document.getElementById('val-cost').textContent = L.kpiCostVal(Math.round(v).toLocaleString());
       });
-      const curProvider = serverConfig ? serverConfig.provider : 'google';
-      const curBaseUrl = serverConfig && serverConfig.baseUrl ? String(serverConfig.baseUrl) : '';
-      let isLocalEndpoint = false;
-      try {
-        if (curBaseUrl) {
-          const h = new URL(curBaseUrl).hostname.toLowerCase();
-          isLocalEndpoint = h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || h === '::1' || h === '[::1]';
-        }
-      } catch (_) {}
       const tokStr = fmtK(s.totalDecisionInputTokens);
-      if (curProvider === 'google' && !isLocalEndpoint) {
-        const qPct = ((s.googleTodayRequests / 10000) * 100).toFixed(2);
-        document.getElementById('val-quota-pct').textContent = L.kpiQuotaPct(qPct);
-        document.getElementById('sub-kpi-cost').textContent = L.kpiCostSubGoogle(tokStr, s.googleTodayRequests.toLocaleString());
-      } else {
-        document.getElementById('val-quota-pct').textContent = isLocalEndpoint ? L.kpiBadgeLocal : L.kpiBadgeZeroOut;
-        document.getElementById('sub-kpi-cost').textContent = L.kpiCostSubOther(tokStr);
-      }
+      document.getElementById('sub-kpi-cost').textContent = L.kpiCostSub(tokStr);
       const Pq = getChartPalette();
-      const heights = [6, 8, 7, 10, 9, 14, 20];
-      document.getElementById('bars-quota').innerHTML = heights.map((h, i) =>
-        '<div style="flex:1;height:' + h + 'px;border-radius:3px;background:' + (i >= 5 ? Pq.ringStroke : Pq.emptyBar) + ';"></div>'
-      ).join('');
+      const rawLast7 = (latestSeries || []).slice(-7);
+      const last7 = rawLast7.length < 7
+        ? Array.from({ length: 7 - rawLast7.length }, () => ({ label: '', decisionCalls: 0 })).concat(rawLast7)
+        : rawLast7;
+      const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
+      document.getElementById('bars-quota').innerHTML = last7.map((d) => {
+        const calls = Number(d && d.decisionCalls || 0);
+        const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
+        const h = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
+        const bg = hasCalls ? Pq.ringStroke : Pq.emptyBar;
+        const tip = d && d.label ? (' title="' + esc(L.kpiCallsBarTip(d.label, calls.toLocaleString())) + '"') : '';
+        return '<div' + tip + ' style="flex:1;height:' + h + 'px;border-radius:3px;background:' + bg + ';"></div>';
+      }).join('');
 
       renderTrendChart();
       renderValueFunnels(s);
@@ -4278,25 +4265,25 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.font = '700 28px ' + fontMono;
       ctx.fillText(L.kpiCostVal(s.totalDecisionCalls.toLocaleString()), k4x + 18, row1Y + 66);
 
-      const curProv = serverConfig ? serverConfig.provider : 'google';
-      const qPct = ((s.googleTodayRequests / 10000) * 100).toFixed(2);
-      const qBadgeStr = curProv === 'google' ? L.kpiQuotaPct(qPct) : L.kpiBadgeZeroOut;
-      ctx.font = '600 11px ' + fontSans;
-      const qBadgeW = ctx.measureText(qBadgeStr).width + 16;
-      drawPill(k4x + kpiW - 18 - qBadgeW, row1Y + 46, qBadgeStr, C.chipBg, C.chipText, '600 11px ' + fontSans, 22);
-
-      // 7 mini quota bars
-      const qHeights = [6, 8, 7, 10, 9, 14, 20];
+      // 7-day real decision calls mini bars
+      const rawLast7 = (latestSeries || []).slice(-7);
+      const last7 = rawLast7.length < 7
+        ? Array.from({ length: 7 - rawLast7.length }, () => ({ decisionCalls: 0 })).concat(rawLast7)
+        : rawLast7;
+      const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
       const qbGap = 5;
       const qbW = (kpiW - 36 - qbGap * 6) / 7;
-      qHeights.forEach((bh, bi) => {
+      last7.forEach((d, bi) => {
+        const calls = Number(d && d.decisionCalls || 0);
+        const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
+        const bh = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
         roundRectPath(ctx, k4x + 18 + bi * (qbW + qbGap), row1Y + 106 - bh, qbW, bh, 3);
-        ctx.fillStyle = bi >= 5 ? C.emeraldMid : C.track;
+        ctx.fillStyle = hasCalls ? C.emeraldMid : C.track;
         ctx.fill();
       });
 
       const tokStr = fmtK(s.totalDecisionInputTokens);
-      const k4Sub = curProv === 'google' ? L.kpiCostSubGoogle(tokStr, s.googleTodayRequests.toLocaleString()) : L.kpiCostSubOther(tokStr);
+      const k4Sub = L.kpiCostSub(tokStr);
       ctx.fillStyle = C.muted;
       ctx.font = '11.5px ' + fontSans;
       ctx.fillText(fitText(k4Sub, kpiW - 36, '11.5px ' + fontSans), k4x + 18, row1Y + 130);

@@ -1,11 +1,78 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkForUpdates, clearUpdateCache, compareSemver } from './checker.js';
+import {
+  checkForUpdates,
+  clearUpdateCache,
+  compareSemver,
+  detectPackageManager,
+  getUpgradeCommand,
+  runGlobalUpgrade,
+  type ExecFileLike,
+} from './checker.js';
 
 afterEach(() => {
   clearUpdateCache();
 });
 
 describe('version update checker', () => {
+  it('detects pnpm vs npm global installation paths', () => {
+    expect(
+      detectPackageManager(
+        'C:\\Users\\wwwed\\AppData\\Local\\pnpm\\global\\5\\node_modules\\@aquelity\\airbrowse\\dist\\cli.js'
+      )
+    ).toBe('pnpm');
+    expect(
+      detectPackageManager('/Users/dev/Library/pnpm/global/5/node_modules/@aquelity/airbrowse/dist/cli.js')
+    ).toBe('pnpm');
+    expect(detectPackageManager('/usr/local/lib/node_modules/@aquelity/airbrowse/dist/cli.js')).toBe('npm');
+    expect(getUpgradeCommand('@aquelity/airbrowse', 'pnpm')).toBe('pnpm add -g @aquelity/airbrowse@latest');
+    expect(getUpgradeCommand('@aquelity/airbrowse', 'npm')).toBe('npm install -g @aquelity/airbrowse@latest');
+  });
+
+  it('uses shell: true on Windows and invokes matching package manager', async () => {
+    const calls: Array<{ file: string; args: readonly string[]; shell?: boolean }> = [];
+    const mockExec: ExecFileLike = async (file, args, options) => {
+      calls.push({ file, args, shell: options.shell });
+      return { stdout: 'ok', stderr: '' };
+    };
+
+    const winPnpm = await runGlobalUpgrade({
+      platform: 'win32',
+      packageManager: 'pnpm',
+      execFileImpl: mockExec,
+    });
+    expect(winPnpm.ok).toBe(true);
+    expect(winPnpm.command).toBe('pnpm add -g @aquelity/airbrowse@latest');
+    expect(calls[0]).toEqual({
+      file: 'pnpm.cmd',
+      args: ['add', '-g', '@aquelity/airbrowse@latest'],
+      shell: true,
+    });
+
+    const winNpm = await runGlobalUpgrade({
+      platform: 'win32',
+      packageManager: 'npm',
+      execFileImpl: mockExec,
+    });
+    expect(winNpm.ok).toBe(true);
+    expect(calls[1]).toEqual({
+      file: 'npm.cmd',
+      args: ['install', '-g', '@aquelity/airbrowse@latest'],
+      shell: true,
+    });
+
+    const macNpm = await runGlobalUpgrade({
+      platform: 'darwin',
+      packageManager: 'npm',
+      execFileImpl: mockExec,
+    });
+    expect(macNpm.ok).toBe(true);
+    expect(calls[2]).toEqual({
+      file: 'npm',
+      args: ['install', '-g', '@aquelity/airbrowse@latest'],
+      shell: false,
+    });
+  });
+
   it('compares semver versions accurately including prereleases', () => {
     expect(compareSemver('0.1.0', '0.1.1')).toBe(1);
     expect(compareSemver('0.1.0', '0.2.0')).toBe(1);
