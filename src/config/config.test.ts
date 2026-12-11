@@ -102,4 +102,26 @@ describe('config module', () => {
     expect(cleared.network.proxy).toBeUndefined();
     expect(cleared.ui.theme).toBe('light');
   });
+
+  it('defaults decisionEnabled to true, persists false, and honors env override', () => {
+    const home = createTempHome();
+    const env = { AIRBROWSE_HOME: home };
+
+    const defaults = loadConfig({ env });
+    expect(defaults.decisionEnabled).toBe(true);
+    expect(sanitizeConfigForDisplay(defaults).decisionEnabled).toBe(true);
+
+    patchConfigFile({ decisionEnabled: false }, { env });
+    const disabled = loadConfig({ env });
+    expect(disabled.decisionEnabled).toBe(false);
+    expect(sanitizeConfigForDisplay(disabled).decisionEnabled).toBe(false);
+
+    const envForcedOn = loadConfig({ env: { ...env, AIRBROWSE_DECISION_ENABLED: 'true' } });
+    expect(envForcedOn.decisionEnabled).toBe(true);
+
+    const envForcedOff = loadConfig({
+      env: { AIRBROWSE_HOME: createTempHome(), AIRBROWSE_DECISION_ENABLED: '0' },
+    });
+    expect(envForcedOff.decisionEnabled).toBe(false);
+  });
 });

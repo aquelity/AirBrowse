@@ -721,7 +721,21 @@ export function buildDashboardHtml(options: {
       margin-bottom: 14px;
       align-items: stretch;
     }
+    .trend-distill-grid.full-width { grid-template-columns: 1fr; }
     .distill-side-card { display: flex; flex-direction: column; justify-content: space-between; }
+    .kpi-payload-compact { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 0 6px; }
+    .decision-toggle-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 14px;
+      border-radius: var(--r-md);
+      background: var(--inset-bg);
+      box-shadow: inset 0 0 0 1px var(--hairline);
+      margin-bottom: 14px;
+    }
+    .is-disabled-block { opacity: 0.45; pointer-events: none; filter: grayscale(0.25); transition: opacity 0.18s ease; }
     .funnel-card { margin-bottom: 14px; }
     .funnel-grid {
       display: grid;
@@ -973,7 +987,10 @@ export function buildDashboardHtml(options: {
       word-break: break-all;
     }
     .agent-modal-paths div + div { margin-top: 4px; }
+    .agent-modal-desc { margin: 0 0 18px; font-size: 13px; line-height: 1.6; color: var(--muted); text-align: left; }
+    .agent-modal-icon.warn { background: var(--amber-soft, rgba(245, 158, 11, 0.14)); color: var(--amber, #d97706); box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.08); }
     .agent-modal-actions { display: flex; justify-content: center; }
+    .agent-modal-actions.stack { flex-direction: column; gap: 8px; align-items: stretch; }
     .agent-modal-actions .btn { width: 100%; justify-content: center; padding: 10px 18px; font-size: 14px; }
     @keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes modalPop { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -1110,21 +1127,21 @@ export function buildDashboardHtml(options: {
             <div class="kpi-sub num" id="sub-kpi-turns"></div>
           </div>
 
-          <div class="card">
+          <div class="card" id="card-kpi-distill">
             <div class="kpi-head">
               <span class="kpi-label" id="lbl-kpi-distill"></span>
-              <span class="kpi-tag">DISTILL</span>
+              <span class="kpi-tag" id="tag-kpi-distill">DISTILL</span>
             </div>
             <div class="kpi-main">
               <span class="kpi-value num" id="val-avg-distill" style="white-space:nowrap;">0 <span style="font-size:13px;font-weight:500;color:var(--muted);">tokens</span></span>
               <span class="badge badge-green" id="val-distill-badge"></span>
             </div>
             <div class="meter-track"><div class="meter-fill" id="bar-distill" style="width:0%"></div></div>
-            <div class="meter-scale"><span>0</span><span>3.5k</span><span>50k TPM</span></div>
+            <div class="meter-scale"><span>0</span><span id="scale-distill-mid">3.5k</span><span id="scale-distill-max">50k TPM</span></div>
             <div class="kpi-sub" id="sub-kpi-distill"></div>
           </div>
 
-          <div class="card">
+          <div class="card" id="card-kpi-calls">
             <div class="kpi-head">
               <span class="kpi-label" id="lbl-kpi-cost"></span>
               <span class="kpi-tag">CALLS</span>
@@ -1134,6 +1151,21 @@ export function buildDashboardHtml(options: {
             </div>
             <div id="bars-quota" style="height:26px;display:flex;align-items:flex-end;gap:4px;margin-bottom:6px;"></div>
             <div class="kpi-sub num" id="sub-kpi-cost"></div>
+          </div>
+
+          <div class="card hidden" id="card-kpi-payload-top">
+            <div class="kpi-head">
+              <span class="kpi-label" id="lbl-kpi-payload-top"></span>
+              <span class="kpi-tag">PAYLOAD</span>
+            </div>
+            <div class="kpi-payload-compact">
+              <div>
+                <div class="kpi-value num" id="val-reduction-pct-top">0%</div>
+                <div class="kpi-sub num" id="sub-saved-bytes-top" style="margin-top:4px;font-weight:600;color:var(--emerald-ink);"></div>
+              </div>
+              <div id="ring-payload-top" style="width:66px;height:66px;flex-shrink:0;"></div>
+            </div>
+            <div class="kpi-sub num" id="sub-kpi-payload-top"></div>
           </div>
         </div>
 
@@ -1168,7 +1200,7 @@ export function buildDashboardHtml(options: {
         </div>
 
         <!-- Row 3: 3/4 Wide Trend Chart + 1/4 Payload Card -->
-        <div class="trend-distill-grid">
+        <div class="trend-distill-grid" id="row-trend-payload">
           <div class="card">
             <div class="chart-head">
               <div>
@@ -1193,7 +1225,7 @@ export function buildDashboardHtml(options: {
             </div>
           </div>
 
-          <div class="card distill-side-card">
+          <div class="card distill-side-card" id="card-payload-side">
             <div class="kpi-head">
               <span class="kpi-label" id="lbl-kpi-payload"></span>
               <span class="kpi-tag">PAYLOAD</span>
@@ -1209,9 +1241,9 @@ export function buildDashboardHtml(options: {
           </div>
         </div>
 
-        <!-- Row 3: Recent 20 Distill Token Distribution + Turns Compare & Safety Status -->
-        <div class="two-col">
-          <div class="card">
+        <!-- Row 4: Recent 20 Distill Token Distribution + Turns Compare & Safety Status -->
+        <div class="two-col" id="row-distill-turns">
+          <div class="card" id="card-distill-chart">
             <div class="chart-head">
               <div>
                 <h2 class="chart-title" id="distill-chart-title"></h2>
@@ -1225,7 +1257,7 @@ export function buildDashboardHtml(options: {
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" id="card-turns-status">
             <div class="kpi-head">
               <span class="chart-title" id="turns-compare-title"></span>
               <span class="badge badge-green num" id="turns-compare-badge"></span>
@@ -1258,9 +1290,9 @@ export function buildDashboardHtml(options: {
           </div>
         </div>
 
-        <!-- Row 4: Execution Split Donut + Active Environment -->
-        <div class="two-col">
-          <div class="card">
+        <!-- Row 5: Execution Split Donut + Active Environment -->
+        <div class="two-col" id="row-split-env">
+          <div class="card" id="card-split-donut">
             <div class="kpi-head">
               <span class="chart-title" id="lbl-split-title"></span>
               <span class="kpi-sub num" id="lbl-split-total"></span>
@@ -1284,7 +1316,7 @@ export function buildDashboardHtml(options: {
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" id="card-env-summary">
             <div class="kpi-head">
               <span class="chart-title" id="lbl-env-title"></span>
               <span class="badge badge-slate mono">LOCAL</span>
@@ -1353,41 +1385,50 @@ export function buildDashboardHtml(options: {
 
       <div class="card settings-card" id="sec-provider-card">
         <h3 id="sec-provider-title"></h3>
-        <div class="provider-grid">
-          <div class="provider-card" id="prov-google" data-provider="google">
-            <div class="provider-card-title">Google Gemini Decision 1</div>
-            <div class="provider-card-sub" id="prov-google-sub"></div>
+        <div class="decision-toggle-banner">
+          <div>
+            <div class="toggle-title" id="lbl-decision-enabled"></div>
+            <div class="toggle-sub" id="sub-decision-enabled"></div>
           </div>
-          <div class="provider-card" id="prov-system-one" data-provider="system-one">
-            <div class="provider-card-title">TypeSafe JEV / System One</div>
-            <div class="provider-card-sub" id="prov-system-one-sub"></div>
-          </div>
+          <label class="switch"><input type="checkbox" id="inp-decision-enabled" checked /><span class="slider"></span></label>
         </div>
-        <div class="form-grid">
-          <div class="form-field full">
-            <label class="form-label"><span id="lbl-api-key"></span><span class="form-hint" id="hint-api-key"></span></label>
-            <div class="key-row">
-              <input class="input mono" type="password" id="inp-api-key" autocomplete="off" />
-              <button class="btn btn-primary hidden" type="button" id="btn-confirm-key"></button>
-              <button class="btn hidden" type="button" id="btn-cancel-key"></button>
+        <div id="provider-config-fields">
+          <div class="provider-grid">
+            <div class="provider-card" id="prov-google" data-provider="google">
+              <div class="provider-card-title">Google Gemini Decision 1</div>
+              <div class="provider-card-sub" id="prov-google-sub"></div>
+            </div>
+            <div class="provider-card" id="prov-system-one" data-provider="system-one">
+              <div class="provider-card-title">TypeSafe JEV / System One</div>
+              <div class="provider-card-sub" id="prov-system-one-sub"></div>
             </div>
           </div>
-          <div class="form-field">
-            <label class="form-label" id="lbl-model"></label>
-            <input class="input mono" type="text" id="inp-model" />
+          <div class="form-grid">
+            <div class="form-field full">
+              <label class="form-label"><span id="lbl-api-key"></span><span class="form-hint" id="hint-api-key"></span></label>
+              <div class="key-row">
+                <input class="input mono" type="password" id="inp-api-key" autocomplete="off" />
+                <button class="btn btn-primary hidden" type="button" id="btn-confirm-key"></button>
+                <button class="btn hidden" type="button" id="btn-cancel-key"></button>
+              </div>
+            </div>
+            <div class="form-field">
+              <label class="form-label" id="lbl-model"></label>
+              <input class="input mono" type="text" id="inp-model" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" id="lbl-base-url"></label>
+              <input class="input mono" type="text" id="inp-base-url" />
+            </div>
           </div>
-          <div class="form-field">
-            <label class="form-label" id="lbl-base-url"></label>
-            <input class="input mono" type="text" id="inp-base-url" />
+          <div class="privacy-note">
+            <div id="txt-privacy-note"></div>
+            <div class="provider-key-links" id="provider-key-links"></div>
           </div>
-        </div>
-        <div class="privacy-note">
-          <div id="txt-privacy-note"></div>
-          <div class="provider-key-links" id="provider-key-links"></div>
-        </div>
-        <div class="test-bar">
-          <button class="btn" type="button" id="btn-test-conn"></button>
-          <span class="badge hidden" id="test-conn-result"></span>
+          <div class="test-bar">
+            <button class="btn" type="button" id="btn-test-conn"></button>
+            <span class="badge hidden" id="test-conn-result"></span>
+          </div>
         </div>
       </div>
 
@@ -1458,7 +1499,7 @@ export function buildDashboardHtml(options: {
                 </div>
                 <span class="form-hint" id="desc-tune-maxCandidates"></span>
               </div>
-              <div class="form-field">
+              <div class="form-field" data-decision-only="1">
                 <label class="form-label"><span id="lbl-tune-minConfidence"></span><span class="form-hint">0.40 - 0.95</span></label>
                 <div class="tune-control-row">
                   <input class="tune-slider" type="range" id="rng-minConfidence" min="0.40" max="0.95" step="0.05" />
@@ -1466,7 +1507,7 @@ export function buildDashboardHtml(options: {
                 </div>
                 <span class="form-hint" id="desc-tune-minConfidence"></span>
               </div>
-              <div class="form-field">
+              <div class="form-field" data-decision-only="1">
                 <label class="form-label"><span id="lbl-tune-minMargin"></span><span class="form-hint">0.05 - 0.40</span></label>
                 <div class="tune-control-row">
                   <input class="tune-slider" type="range" id="rng-minMargin" min="0.05" max="0.40" step="0.05" />
@@ -1482,7 +1523,7 @@ export function buildDashboardHtml(options: {
                 </div>
                 <span class="form-hint" id="desc-tune-defaultMaxSteps"></span>
               </div>
-              <div class="form-field">
+              <div class="form-field" data-decision-only="1">
                 <label class="form-label"><span id="lbl-tune-decisionTimeoutMs"></span><span class="form-hint">3000 - 30000</span></label>
                 <div class="tune-control-row">
                   <input class="tune-slider" type="range" id="rng-decisionTimeoutMs" min="3000" max="30000" step="1000" />
@@ -1525,7 +1566,10 @@ export function buildDashboardHtml(options: {
             <div class="console-notice-desc" id="lbl-mcp-key-notice-desc"></div>
           </div>
         </div>
-        <button class="btn btn-primary" type="button" id="btn-mcp-goto-key"></button>
+        <div class="console-notice-actions">
+          <button class="btn btn-primary" type="button" id="btn-mcp-goto-key"></button>
+          <button class="btn" type="button" id="btn-mcp-disable-decision"></button>
+        </div>
       </div>
 
       <div class="card settings-card">
@@ -1768,6 +1812,21 @@ airbrowse stats       # Print terminal savings summary</pre>
       <div class="agent-modal-paths mono" id="agent-modal-paths"></div>
       <div class="agent-modal-actions">
         <button class="btn btn-primary" type="button" id="btn-close-agent-modal"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="mcp-key-check-modal" class="agent-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="mcp-key-modal-title">
+    <div class="agent-modal-card">
+      <div class="agent-modal-icon warn" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      </div>
+      <h3 class="agent-modal-title" id="mcp-key-modal-title"></h3>
+      <p class="agent-modal-desc" id="mcp-key-modal-desc"></p>
+      <div class="agent-modal-actions stack">
+        <button class="btn btn-primary" type="button" id="btn-mcp-modal-config"></button>
+        <button class="btn" type="button" id="btn-mcp-modal-disable"></button>
+        <button class="link-btn" type="button" id="btn-mcp-modal-cancel" style="margin-top:4px;"></button>
       </div>
     </div>
   </div>
@@ -2072,8 +2131,31 @@ airbrowse stats       # Print terminal savings summary</pre>
         funnelDecLbl: '判断模型兜底',
         funnelArrowDistill: (pct) => '本地 DOM 蒸馏，过滤 <strong class="funnel-hl-orange">' + pct + '%</strong> 无关节点',
         funnelArrowReturn: (pct) => pct ? ('零输出语义决策 + 精简结果回执，再过滤 <strong class="funnel-hl-orange">' + pct + '%</strong>') : '零输出语义决策 + 精简结果回执',
+        funnelDistillLblTwoLayer: '本地 DOM 蒸馏后载荷',
+        funnelFinalLblTwoLayer: '最终进入你的 Agent',
+        funnelDecLblTwoLayer: '交回你的 Agent 处理',
+        funnelArrowReturnTwoLayer: (pct) => pct ? ('本地规则定位 + 精简结果回执，再过滤 <strong class="funnel-hl-orange">' + pct + '%</strong>') : '本地规则定位 + 精简结果回执',
         funnelArrowBatch: (saved) => '多步批量编排，省下 <strong class="funnel-hl-orange">' + saved + ' 次</strong>主模型往返',
         funnelArrowDet: (det, pct) => '其中 ' + det + ' 次（<strong class="funnel-hl-orange">' + pct + '%</strong>）全程走零 AI 确定性直通',
+        funnelHandoffZeroNote: '100% 本地直通',
+        statusTwoLayer: '双层模式 · 已启用',
+        emptyTwoLayerBadge: '双层模式已就绪（免密钥）',
+        emptyTwoLayerTitle: '噪音过滤与轮次压缩已就绪，接入你的 AI 助手即可开始',
+        emptyTwoLayerDesc: '当前已关闭第三层判断型 AI，无需配置 API Key 即可直接享受本地 DOM 噪音过滤与多步轮次压缩；遇到复杂歧义元素时会自动交回你的主 Agent 处理。',
+        kpiReceipt: '单次平均精简回执',
+        kpiReceiptSub: '相比原始网页大幅瘦身，持续保护主 Agent 上下文',
+        receiptHealthy: '精简达标',
+        receiptWarn: '略高',
+        envDecisionDisabled: '已关闭（双层免密钥模式）',
+        lblDecisionEnabled: '启用第三层判断型 AI（推荐）',
+        subDecisionEnabled: '开启后可在复杂模糊页面自动兜底定位；关闭后仍保留本地 DOM 噪音过滤与多步轮次压缩，遇歧义元素交回你的主 Agent 处理',
+        mcpKeyNoticeDisableBtn: '关闭判断型 AI',
+        mcpModalTitle: '当前已启用判断型 AI，但尚未配置 API Key',
+        mcpModalDesc: '建议先配置免费或自有判断模型 API Key，以便在复杂页面自动兜底；如果你暂时不想配置密钥，也可以直接关闭判断型 AI（切换为双层免密钥模式）后继续一键安装。',
+        mcpModalBtnConfig: '去配置 API Key（推荐）',
+        mcpModalBtnDisable: '暂不配置，关闭判断型 AI 并继续安装',
+        mcpModalBtnCancel: '取消',
+        toastDecisionDisabled: '已关闭第三层判断型 AI，切换为双层免密钥模式',
       },
       en: {
         tabDashboard: 'Dashboard',
@@ -2336,8 +2418,31 @@ airbrowse stats       # Print terminal savings summary</pre>
         funnelDecLbl: 'Decision AI Fallback',
         funnelArrowDistill: (pct) => 'Local DOM distiller strips <strong class="funnel-hl-orange">' + pct + '%</strong> noise',
         funnelArrowReturn: (pct) => pct ? ('Zero-output selection + compact receipt, cuts <strong class="funnel-hl-orange">' + pct + '%</strong>') : 'Zero-output selection + compact receipt',
+        funnelDistillLblTwoLayer: 'Local DOM Distilled Payload',
+        funnelFinalLblTwoLayer: 'Returned to Your Agent',
+        funnelDecLblTwoLayer: 'Handed Off to Your Agent',
+        funnelArrowReturnTwoLayer: (pct) => pct ? ('Local fast-path + compact receipt, cuts <strong class="funnel-hl-orange">' + pct + '%</strong>') : 'Local fast-path + compact receipt',
         funnelArrowBatch: (saved) => 'Multi-step batching saves <strong class="funnel-hl-orange">' + saved + '</strong> LLM calls',
         funnelArrowDet: (det, pct) => det + ' calls (<strong class="funnel-hl-orange">' + pct + '%</strong>) run via 0-AI fast-path',
+        funnelHandoffZeroNote: '100% local fast-path',
+        statusTwoLayer: '2-Layer Mode · Active',
+        emptyTwoLayerBadge: '2-Layer Mode Ready (Zero-Key)',
+        emptyTwoLayerTitle: 'Noise Filtering & Turn Compression Ready — Connect Your Agent',
+        emptyTwoLayerDesc: 'Layer-3 Decision AI is currently disabled. No API key is needed to enjoy local DOM noise filtering and multi-step turn compression; ambiguous elements will hand off cleanly to your main agent.',
+        kpiReceipt: 'Avg Compact Receipt',
+        kpiReceiptSub: 'Compact receipts keep your main agent context lean',
+        receiptHealthy: 'Compact',
+        receiptWarn: 'High',
+        envDecisionDisabled: 'Disabled (2-Layer Zero-Key Mode)',
+        lblDecisionEnabled: 'Enable Layer-3 Decision AI (Recommended)',
+        subDecisionEnabled: 'Auto-resolves ambiguous pages when on. When off, local DOM filtering and multi-step turn compression remain active and ambiguous steps hand off to your main agent.',
+        mcpKeyNoticeDisableBtn: 'Disable Decision AI',
+        mcpModalTitle: 'Decision AI Is Enabled, but No API Key Is Configured',
+        mcpModalDesc: 'We recommend adding an API key for automatic fallback on complex pages. If you prefer not to configure one right now, you can disable Decision AI (2-layer zero-key mode) and continue installing.',
+        mcpModalBtnConfig: 'Configure API Key (Recommended)',
+        mcpModalBtnDisable: 'Skip — Disable Decision AI & Install',
+        mcpModalBtnCancel: 'Cancel',
+        toastDecisionDisabled: 'Disabled Layer-3 Decision AI (switched to 2-layer zero-key mode)',
       },
     };
 
@@ -2448,6 +2553,8 @@ airbrowse stats       # Print terminal savings summary</pre>
       document.getElementById('lbl-hero-live').textContent = L.heroLive;
       document.getElementById('lbl-kpi-turns').textContent = L.kpiTurns;
       document.getElementById('lbl-kpi-payload').textContent = L.kpiPayload;
+      const lblPayloadTop = document.getElementById('lbl-kpi-payload-top');
+      if (lblPayloadTop) lblPayloadTop.textContent = L.kpiPayload;
       document.getElementById('lbl-kpi-distill').textContent = L.kpiDistill;
       document.getElementById('sub-kpi-distill').textContent = L.kpiDistillSub;
       document.getElementById('lbl-kpi-cost').textContent = L.kpiCost;
@@ -2485,7 +2592,13 @@ airbrowse stats       # Print terminal savings summary</pre>
       document.getElementById('lbl-mcp-key-notice-title').textContent = L.mcpKeyNoticeTitle;
       document.getElementById('lbl-mcp-key-notice-desc').textContent = L.mcpKeyNoticeDesc;
       document.getElementById('btn-mcp-goto-key').textContent = L.mcpKeyNoticeBtn;
+      const btnMcpDisable = document.getElementById('btn-mcp-disable-decision');
+      if (btnMcpDisable) btnMcpDisable.textContent = L.mcpKeyNoticeDisableBtn;
       document.getElementById('sec-provider-title').textContent = L.secProviderTitle;
+      const lblDecEn = document.getElementById('lbl-decision-enabled');
+      if (lblDecEn) lblDecEn.textContent = L.lblDecisionEnabled;
+      const subDecEn = document.getElementById('sub-decision-enabled');
+      if (subDecEn) subDecEn.textContent = L.subDecisionEnabled;
       document.getElementById('prov-google-sub').textContent = L.provGoogleSub;
       document.getElementById('prov-system-one-sub').textContent = L.provSystemOneSub;
       document.getElementById('lbl-api-key').textContent = L.lblApiKey;
@@ -2759,7 +2872,7 @@ airbrowse stats       # Print terminal savings summary</pre>
     }
 
     const kpiAnimMap = {};
-    function animateKpiValue(key, targetRaw, durationMs, renderFn) {
+    function animateKpiValue(key, targetRaw, durationMs, renderFn, allowAnimate = true) {
       const target = Number(targetRaw) || 0;
       const state = kpiAnimMap[key];
       const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2780,7 +2893,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       const startVal = state.display;
       state.target = target;
       const delta = target - startVal;
-      if (reducedMotion || Math.abs(delta) < 1e-6) {
+      if (!allowAnimate || reducedMotion || Math.abs(delta) < 1e-6) {
         state.display = target;
         renderFn(target);
         return;
@@ -2957,11 +3070,14 @@ airbrowse stats       # Print terminal savings summary</pre>
       document.getElementById('funnel-left-title').textContent = L.funnelLeftTitle;
       document.getElementById('funnel-right-title').textContent = L.funnelRightTitle;
 
+      const decisionOn = !latestEnv || latestEnv.decisionEnabled !== false;
       const MAX_BAR = 84;
       const hasData = (s.totalCalls || 0) > 0;
       const rawTokRaw = Math.round((s.totalRawSnapshotBytes || 0) / 4);
       const rawTokDenom = Math.max(1, rawTokRaw);
-      const distillTok = Math.max(0, s.totalDecisionInputTokens || 0);
+      const distillTok = decisionOn
+        ? Math.max(0, s.totalDecisionInputTokens || s.totalDistilledTokens || 0)
+        : Math.max(0, s.totalDistilledTokens || s.totalDecisionInputTokens || 0);
       const retTok = Math.max(0, Math.round((s.totalReturnedBytes || 0) / 4));
       const useM = rawTokRaw >= 1000000;
       const fmtUnifiedTok = (n) => n === 0 ? '0' : (useM ? (n / 1000000).toFixed(2) + 'M' : (n / 1000).toFixed(1) + 'K');
@@ -3019,15 +3135,15 @@ airbrowse stats       # Print terminal savings summary</pre>
             Math.max(1.5, (pctDistill / 100) * MAX_BAR),
             10,
             '',
-            '<span class="funnel-lbl">' + L.funnelDistillLbl + '</span><span class="funnel-val num">' + fmtUnifiedTok(distillTok) + ' tokens</span><span class="funnel-pct num good">' + pctDistill.toFixed(1) + '%</span>'
+            '<span class="funnel-lbl">' + (decisionOn ? L.funnelDistillLbl : L.funnelDistillLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(distillTok) + ' tokens</span><span class="funnel-pct num good">' + pctDistill.toFixed(1) + '%</span>'
           ) +
-          renderTaperedArrow('fgrad-l2', colG2, L.funnelArrowReturn(stage2CutPct)) +
+          renderTaperedArrow('fgrad-l2', colG2, decisionOn ? L.funnelArrowReturn(stage2CutPct) : L.funnelArrowReturnTwoLayer(stage2CutPct)) +
           renderBarLine(
             'g-light',
             Math.max(1.2, (pctRet / 100) * MAX_BAR),
             8,
             '',
-            '<span class="funnel-lbl">' + L.funnelFinalLbl + '</span><span class="funnel-val num">' + fmtUnifiedTok(retTok) + ' tokens</span><span class="funnel-pct num good">' + pctRet.toFixed(1) + '%</span>'
+            '<span class="funnel-lbl">' + (decisionOn ? L.funnelFinalLbl : L.funnelFinalLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(retTok) + ' tokens</span><span class="funnel-pct num good">' + pctRet.toFixed(1) + '%</span>'
           ) +
         '</div>';
 
@@ -3035,16 +3151,23 @@ airbrowse stats       # Print terminal savings summary</pre>
       const hasMultiData = baseCallsRaw > 0;
       const baseCallsDenom = Math.max(1, baseCallsRaw);
       const actualCalls = s.multiStepCalls || 0;
-      const aiProviderCalls = Math.min(actualCalls, s.multiStepAiCalls || 0);
-      const detCalls = s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - aiProviderCalls);
-      const detCallPct = s.multiStepDeterministicRatePct ?? (actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0);
+      const stage3Calls = decisionOn
+        ? Math.min(actualCalls, s.multiStepAiCalls || 0)
+        : Math.min(actualCalls, s.multiStepAgentHandoffCalls || 0);
+      const detCalls = decisionOn
+        ? (s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - stage3Calls))
+        : Math.max(0, actualCalls - stage3Calls);
+      const detCallPct = actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0;
       const multiDecisionTok = s.multiStepDecisionInputTokens ?? s.totalDecisionInputTokens;
       const pctCalls = hasMultiData ? Math.min(100, (actualCalls / baseCallsDenom) * 100) : 0;
-      const pctAiCalls = hasMultiData ? Math.min(100, (aiProviderCalls / baseCallsDenom) * 100) : 0;
+      const pctStage3 = hasMultiData ? Math.min(100, (stage3Calls / baseCallsDenom) * 100) : 0;
       const unitCall = isZh ? ' 次' : ' calls';
       const barWCalls = Math.max(12, (pctCalls / 100) * MAX_BAR);
-      const barWAi = Math.min(barWCalls, Math.max(10, (pctAiCalls / 100) * MAX_BAR));
+      const barWStage3 = Math.min(barWCalls, Math.max(10, (pctStage3 / 100) * MAX_BAR));
       const row2FitLabelInside = barWCalls >= 30;
+      const stage3Note = decisionOn
+        ? ('<span class="funnel-sub-note num">' + fmtK(multiDecisionTok) + ' tok</span>')
+        : (stage3Calls === 0 ? ('<span class="funnel-sub-note">' + L.funnelHandoffZeroNote + '</span>') : '');
 
       document.getElementById('funnel-right-host').innerHTML =
         '<div class="funnel-bars">' +
@@ -3069,10 +3192,10 @@ airbrowse stats       # Print terminal savings summary</pre>
           renderTaperedArrow('fgrad-r2', colG2, L.funnelArrowDet(detCalls, detCallPct.toFixed(1))) +
           renderBarLine(
             'g-light has-inner align-left',
-            barWAi,
+            barWStage3,
             56,
-            '<span class="funnel-in-val num">' + aiProviderCalls + unitCall + '</span>',
-            '<span class="funnel-lbl">' + L.funnelDecLbl + '</span><span class="funnel-pct num good">' + pctAiCalls.toFixed(1) + '%</span><span class="funnel-sub-note num">' + fmtK(multiDecisionTok) + ' tok</span>'
+            '<span class="funnel-in-val num">' + stage3Calls + unitCall + '</span>',
+            '<span class="funnel-lbl">' + (decisionOn ? L.funnelDecLbl : L.funnelDecLblTwoLayer) + '</span><span class="funnel-pct num good">' + pctStage3.toFixed(1) + '%</span>' + stage3Note
           ) +
         '</div>';
     }
@@ -3168,14 +3291,18 @@ airbrowse stats       # Print terminal savings summary</pre>
         .join('');
     }
 
-    function renderDashboard() {
+    function renderDashboard(animateNumbers = false) {
       const L = t();
       const s = latestStats;
       const env = latestEnv;
 
+      const decisionOn = !env || env.decisionEnabled !== false;
       const pill = document.getElementById('header-status');
       const pillText = document.getElementById('header-status-text');
-      if (env && env.hasProviderKey) {
+      if (!decisionOn) {
+        pill.classList.remove('warn');
+        pillText.textContent = L.statusTwoLayer;
+      } else if (env && env.hasProviderKey) {
         pill.classList.remove('warn');
         pillText.textContent = L.statusReady(env.provider === 'google' ? 'Gemini Decision 1' : env.model);
       } else {
@@ -3190,7 +3317,16 @@ airbrowse stats       # Print terminal savings summary</pre>
         const eDesc = document.getElementById('empty-desc');
         const ePrimary = document.getElementById('btn-empty-setup');
         const eRefresh = document.getElementById('btn-empty-refresh');
-        if (hasKey) {
+        if (!decisionOn) {
+          eBadge.className = 'badge badge-green';
+          eBadge.textContent = L.emptyTwoLayerBadge;
+          eTitle.textContent = L.emptyTwoLayerTitle;
+          eDesc.textContent = L.emptyTwoLayerDesc;
+          ePrimary.textContent = L.emptyReadyBtn;
+          ePrimary.dataset.target = 'mcp';
+          eRefresh.textContent = L.emptyRefreshBtn;
+          eRefresh.classList.remove('hidden');
+        } else if (hasKey) {
           eBadge.className = 'badge badge-green';
           eBadge.textContent = L.emptyReadyBadge;
           eTitle.textContent = L.emptyReadyTitle;
@@ -3215,78 +3351,156 @@ airbrowse stats       # Print terminal savings summary</pre>
       document.getElementById('dashboard-empty').classList.add('hidden');
       document.getElementById('dashboard-content').classList.remove('hidden');
 
-      renderHeroTokensOdometer(s.estimatedSavedMainTokens, true);
+      renderHeroTokensOdometer(s.estimatedSavedMainTokens, animateNumbers);
 
       animateKpiValue('saved-turns', s.savedMainModelTurns, 2600, (v) => {
         document.getElementById('val-saved-turns').textContent = Math.round(v) + (L.kpiTurnsUnit ? ' ' + L.kpiTurnsUnit : '');
-      });
+      }, animateNumbers);
       animateKpiValue('turns-pct', s.turnsReductionPct, 2600, (v) => {
         document.getElementById('val-turns-pct').textContent = '-' + Math.round(v) + '%';
-      });
+      }, animateNumbers);
       document.getElementById('sub-kpi-turns').textContent = L.kpiTurnsSub(s.totalSteps, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns);
       document.getElementById('spark-turns').innerHTML =
         '<svg viewBox="0 0 220 26" width="100%" height="26"><path d="M2 22 L44 19 L88 18 L132 13 L176 9 L218 4" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"/><circle cx="218" cy="4" r="3" fill="#10b981"/></svg>';
 
+      // Adaptive 2-layer vs 3-layer layout (Option A)
+      document.getElementById('card-kpi-calls').classList.toggle('hidden', !decisionOn);
+      document.getElementById('card-kpi-payload-top').classList.toggle('hidden', decisionOn);
+      document.getElementById('card-payload-side').classList.toggle('hidden', !decisionOn);
+      document.getElementById('row-trend-payload').classList.toggle('full-width', !decisionOn);
+
+      const cardDistillChart = document.getElementById('card-distill-chart');
+      const cardSplitDonut = document.getElementById('card-split-donut');
+      const cardEnvSummary = document.getElementById('card-env-summary');
+      const rowDistillTurns = document.getElementById('row-distill-turns');
+      const rowSplitEnv = document.getElementById('row-split-env');
+      if (!decisionOn) {
+        cardDistillChart.classList.add('hidden');
+        cardSplitDonut.classList.add('hidden');
+        rowSplitEnv.classList.add('hidden');
+        if (cardEnvSummary.parentNode !== rowDistillTurns) {
+          rowDistillTurns.appendChild(cardEnvSummary);
+        }
+      } else {
+        cardDistillChart.classList.remove('hidden');
+        cardSplitDonut.classList.remove('hidden');
+        rowSplitEnv.classList.remove('hidden');
+        if (cardEnvSummary.parentNode !== rowSplitEnv) {
+          rowSplitEnv.appendChild(cardEnvSummary);
+        }
+      }
+
+      const payloadSubStr = L.kpiPayloadSub(fmtBytes(s.totalRawSnapshotBytes), fmtBytes(s.totalReturnedBytes), fmtK(s.estimatedSavedMainTokens));
       animateKpiValue('payload-pct', s.payloadReductionPct, 2600, (v) => {
         document.getElementById('val-reduction-pct').textContent = v.toFixed(1) + '%';
         document.getElementById('ring-payload').innerHTML = renderRingSvg(v, 96, 9, Math.round(v) + '%', '');
-      });
+        document.getElementById('val-reduction-pct-top').textContent = v.toFixed(1) + '%';
+        document.getElementById('ring-payload-top').innerHTML = renderRingSvg(v, 66, 7, Math.round(v) + '%', '');
+      }, animateNumbers);
       animateKpiValue('saved-bytes', s.totalSavedBytes, 2600, (v) => {
-        document.getElementById('sub-saved-bytes').textContent = L.kpiSavedBytes(fmtBytes(Math.round(v)));
-      });
-      document.getElementById('sub-kpi-payload').textContent = L.kpiPayloadSub(fmtBytes(s.totalRawSnapshotBytes), fmtBytes(s.totalReturnedBytes), fmtK(s.estimatedSavedMainTokens));
+        const txt = L.kpiSavedBytes(fmtBytes(Math.round(v)));
+        document.getElementById('sub-saved-bytes').textContent = txt;
+        document.getElementById('sub-saved-bytes-top').textContent = txt;
+      }, animateNumbers);
+      document.getElementById('sub-kpi-payload').textContent = payloadSubStr;
+      document.getElementById('sub-kpi-payload-top').textContent = payloadSubStr;
 
-      animateKpiValue('avg-distill', s.avgDistillTokens, 2600, (v) => {
-        document.getElementById('val-avg-distill').innerHTML = Math.round(v).toLocaleString() + ' <span style="font-size:13px;font-weight:500;color:var(--muted);">tokens</span>';
-      });
-      const dBadge = document.getElementById('val-distill-badge');
-      dBadge.textContent = s.distillHealthy ? L.distillHealthy : L.distillWarn;
-      dBadge.className = 'badge ' + (s.distillHealthy ? 'badge-green' : 'badge-amber');
-      const dBar = document.getElementById('bar-distill');
-      dBar.style.width = Math.min(100, Math.max(4, (s.avgDistillTokens / 5000) * 100)) + '%';
-      dBar.className = 'meter-fill' + (s.distillHealthy ? '' : ' warn');
+      if (decisionOn) {
+        document.getElementById('lbl-kpi-distill').textContent = L.kpiDistill;
+        document.getElementById('tag-kpi-distill').textContent = 'DISTILL';
+        document.getElementById('scale-distill-mid').textContent = '3.5k';
+        document.getElementById('scale-distill-max').textContent = '50k TPM';
+        document.getElementById('sub-kpi-distill').textContent = L.kpiDistillSub;
+        animateKpiValue('avg-distill', s.avgDistillTokens, 2600, (v) => {
+          document.getElementById('val-avg-distill').innerHTML = Math.round(v).toLocaleString() + ' <span style="font-size:13px;font-weight:500;color:var(--muted);">tokens</span>';
+        }, animateNumbers);
+        const dBadge = document.getElementById('val-distill-badge');
+        dBadge.textContent = s.distillHealthy ? L.distillHealthy : L.distillWarn;
+        dBadge.className = 'badge ' + (s.distillHealthy ? 'badge-green' : 'badge-amber');
+        const dBar = document.getElementById('bar-distill');
+        dBar.style.width = Math.min(100, Math.max(4, (s.avgDistillTokens / 5000) * 100)) + '%';
+        dBar.className = 'meter-fill' + (s.distillHealthy ? '' : ' warn');
+      } else {
+        const avgRet = s.avgReturnedTokens ?? Math.round((s.totalReturnedBytes || 0) / 4 / Math.max(1, s.totalCalls || 1));
+        const retHealthy = avgRet <= 1500;
+        document.getElementById('lbl-kpi-distill').textContent = L.kpiReceipt;
+        document.getElementById('tag-kpi-distill').textContent = 'RECEIPT';
+        document.getElementById('scale-distill-mid').textContent = '1k';
+        document.getElementById('scale-distill-max').textContent = '4k tok';
+        document.getElementById('sub-kpi-distill').textContent = L.kpiReceiptSub;
+        animateKpiValue('avg-distill', avgRet, 2600, (v) => {
+          document.getElementById('val-avg-distill').innerHTML = Math.round(v).toLocaleString() + ' <span style="font-size:13px;font-weight:500;color:var(--muted);">tokens</span>';
+        }, animateNumbers);
+        const dBadge = document.getElementById('val-distill-badge');
+        dBadge.textContent = retHealthy ? L.receiptHealthy : L.receiptWarn;
+        dBadge.className = 'badge ' + (retHealthy ? 'badge-green' : 'badge-amber');
+        const dBar = document.getElementById('bar-distill');
+        dBar.style.width = Math.min(100, Math.max(4, (avgRet / 4000) * 100)) + '%';
+        dBar.className = 'meter-fill' + (retHealthy ? '' : ' warn');
+      }
 
-      animateKpiValue('decision-calls', s.totalDecisionCalls, 2600, (v) => {
-        document.getElementById('val-cost').textContent = L.kpiCostVal(Math.round(v).toLocaleString());
-      });
-      const tokStr = fmtK(s.totalDecisionInputTokens);
-      document.getElementById('sub-kpi-cost').textContent = L.kpiCostSub(tokStr);
-      const Pq = getChartPalette();
-      const rawLast7 = (latestSeries || []).slice(-7);
-      const last7 = rawLast7.length < 7
-        ? Array.from({ length: 7 - rawLast7.length }, () => ({ label: '', decisionCalls: 0 })).concat(rawLast7)
-        : rawLast7;
-      const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
-      document.getElementById('bars-quota').innerHTML = last7.map((d) => {
-        const calls = Number(d && d.decisionCalls || 0);
-        const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
-        const h = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
-        const bg = hasCalls ? Pq.ringStroke : Pq.emptyBar;
-        const tip = d && d.label ? (' title="' + esc(L.kpiCallsBarTip(d.label, calls.toLocaleString())) + '"') : '';
-        return '<div' + tip + ' style="flex:1;height:' + h + 'px;border-radius:3px;background:' + bg + ';"></div>';
-      }).join('');
+      if (decisionOn) {
+        animateKpiValue('decision-calls', s.totalDecisionCalls, 2600, (v) => {
+          document.getElementById('val-cost').textContent = L.kpiCostVal(Math.round(v).toLocaleString());
+        }, animateNumbers);
+        const tokStr = fmtK(s.totalDecisionInputTokens);
+        document.getElementById('sub-kpi-cost').textContent = L.kpiCostSub(tokStr);
+        const Pq = getChartPalette();
+        const rawLast7 = (latestSeries || []).slice(-7);
+        const last7 = rawLast7.length < 7
+          ? Array.from({ length: 7 - rawLast7.length }, () => ({ label: '', decisionCalls: 0 })).concat(rawLast7)
+          : rawLast7;
+        const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
+        document.getElementById('bars-quota').innerHTML = last7.map((d) => {
+          const calls = Number(d && d.decisionCalls || 0);
+          const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
+          const h = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
+          const bg = hasCalls ? Pq.ringStroke : Pq.emptyBar;
+          const tip = d && d.label ? (' title="' + esc(L.kpiCallsBarTip(d.label, calls.toLocaleString())) + '"') : '';
+          return '<div' + tip + ' style="flex:1;height:' + h + 'px;border-radius:3px;background:' + bg + ';"></div>';
+        }).join('');
+      }
 
       renderTrendChart();
       renderValueFunnels(s);
-      renderDistillDistributionChart();
+      if (decisionOn) {
+        renderDistillDistributionChart();
+      }
       renderTurnsAndStatusCard(s);
 
-      document.getElementById('lbl-split-total').textContent = L.splitTotal(s.totalSteps);
-      const aiSteps = Math.max(0, s.totalSteps - s.deterministicSteps);
-      const aiPct = Number((100 - s.deterministicRatePct).toFixed(1));
-      document.getElementById('donut-split').innerHTML = renderRingSvg(s.deterministicRatePct, 112, 11, s.deterministicRatePct.toFixed(1) + '%', L.splitCenter);
-      document.getElementById('val-split-det').textContent = s.deterministicRatePct.toFixed(1) + '% (' + s.deterministicSteps + ')';
-      document.getElementById('val-split-ai').textContent = aiPct.toFixed(1) + '% (' + aiSteps + ')';
-      document.getElementById('lbl-split-footer').textContent = L.splitFooter(s.avgLatencyMs, s.successRatePct);
+      if (decisionOn) {
+        document.getElementById('lbl-split-total').textContent = L.splitTotal(s.totalSteps);
+        const aiSteps = Math.max(0, s.totalSteps - s.deterministicSteps);
+        const aiPct = Number((100 - s.deterministicRatePct).toFixed(1));
+        document.getElementById('donut-split').innerHTML = renderRingSvg(s.deterministicRatePct, 112, 11, s.deterministicRatePct.toFixed(1) + '%', L.splitCenter);
+        document.getElementById('val-split-det').textContent = s.deterministicRatePct.toFixed(1) + '% (' + s.deterministicSteps + ')';
+        document.getElementById('val-split-ai').textContent = aiPct.toFixed(1) + '% (' + aiSteps + ')';
+        document.getElementById('lbl-split-footer').textContent = L.splitFooter(s.avgLatencyMs, s.successRatePct);
+      }
 
       if (env) {
         const keyMask = env.provider === 'google' ? env.keys.geminiApiKey : env.keys.jevApiKey;
+        const providerHtml = decisionOn
+          ? ('<div class="env-row"><span class="env-k">' + L.envProvider + '</span><span class="env-v mono">' + esc(env.provider) + ' / ' + esc(env.model) + '</span></div>' +
+             '<div class="env-row"><span class="env-k">' + L.envKey + '</span><span class="env-v">' + (env.hasProviderKey ? ('<span style="color:#059669;">● </span>' + L.envKeyOk(esc(keyMask || '****'))) : L.envKeyNo) + '</span></div>')
+          : ('<div class="env-row"><span class="env-k">' + L.envProvider + '</span><span class="env-v"><span style="color:#059669;">● </span>' + L.envDecisionDisabled + '</span></div>');
         document.getElementById('env-summary-list').innerHTML =
-          '<div class="env-row"><span class="env-k">' + L.envProvider + '</span><span class="env-v mono">' + esc(env.provider) + ' / ' + esc(env.model) + '</span></div>' +
-          '<div class="env-row"><span class="env-k">' + L.envKey + '</span><span class="env-v">' + (env.hasProviderKey ? ('<span style="color:#059669;">● </span>' + L.envKeyOk(esc(keyMask || '****'))) : L.envKeyNo) + '</span></div>' +
+          providerHtml +
           '<div class="env-row"><span class="env-k">' + L.envBrowser + '</span><span class="env-v">' + esc(env.browserLabel) + '</span></div>' +
           '<div class="env-row"><span class="env-k">' + L.envProxy + '</span><span class="env-v">' + (env.network.proxyConfigured ? L.envProxyOn : L.envProxyDirect) + '</span></div>';
         document.getElementById('lbl-env-rev').textContent = 'Revision #' + env.revision;
+      }
+
+      const byProviderBtn = document.querySelector('#breakdown-control [data-dim="byProvider"]');
+      if (byProviderBtn) {
+        const hideProvTab = !decisionOn && (s.totalDecisionCalls || 0) === 0;
+        byProviderBtn.classList.toggle('hidden', hideProvTab);
+        if (hideProvTab && breakdownDim === 'byProvider') {
+          breakdownDim = 'byTool';
+          document.querySelectorAll('#breakdown-control .seg-btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.dim === 'byTool');
+          });
+        }
       }
 
       renderBreakdownTable();
@@ -3590,9 +3804,12 @@ airbrowse stats       # Print terminal savings summary</pre>
       if (stickyBar) stickyBar.classList.add('hidden');
       document.getElementById('cfg-meta-path').textContent = '~/.airbrowse/config.json · Revision #' + cfg.revision;
 
+      const decToggle = document.getElementById('inp-decision-enabled');
+      if (decToggle) decToggle.checked = cfg.decisionEnabled !== false;
       selectProviderCard(cfg.provider, false);
       document.getElementById('inp-api-key').value = '';
       syncKeyActionButtons();
+      syncDecisionUiState();
       document.getElementById('inp-model').value = cfg.model || '';
       document.getElementById('inp-base-url').value = cfg.baseUrl || '';
       document.getElementById('inp-channel').value = cfg.browser.channel || 'auto';
@@ -3628,7 +3845,8 @@ airbrowse stats       # Print terminal savings summary</pre>
       }
       const mcpKeyNoticeEl = document.getElementById('mcp-key-notice');
       if (mcpKeyNoticeEl) {
-        mcpKeyNoticeEl.classList.toggle('hidden', Boolean(cfg.hasProviderKey));
+        const needKey = cfg.decisionEnabled !== false && !cfg.hasProviderKey;
+        mcpKeyNoticeEl.classList.toggle('hidden', !needKey);
       }
 
       TUNE_KEYS.forEach((k) => {
@@ -3655,6 +3873,20 @@ airbrowse stats       # Print terminal savings summary</pre>
           ? (lang === 'zh-CN' ? mask + '（已保存，留空保持不变）' : mask + ' (saved, leave blank to keep)')
           : (lang === 'zh-CN' ? '粘贴新的 API 密钥...' : 'Paste your API key...');
       }
+    }
+
+    function syncDecisionUiState() {
+      const decToggle = document.getElementById('inp-decision-enabled');
+      const enabled = !decToggle || decToggle.checked;
+      const fieldsWrap = document.getElementById('provider-config-fields');
+      if (fieldsWrap) {
+        fieldsWrap.classList.toggle('is-disabled-block', !enabled);
+        fieldsWrap.querySelectorAll('input, button').forEach((el) => { el.disabled = !enabled; });
+      }
+      document.querySelectorAll('[data-decision-only="1"]').forEach((field) => {
+        field.classList.toggle('is-disabled-block', !enabled);
+        field.querySelectorAll('input').forEach((el) => { el.disabled = !enabled; });
+      });
     }
 
     function getSelectedProvider() {
@@ -3685,25 +3917,34 @@ airbrowse stats       # Print terminal savings summary</pre>
       if (stickyBar) stickyBar.classList.toggle('hidden', !dirty);
     }
 
+    let lastLoadedWindow = null;
+    let lastLoadedDecisionOn = null;
     async function loadStatsData(isAutoPoll = false) {
-      const data = await api('/api/stats?window=' + currentWindow + '&trendDays=30');
+      const reqWindow = currentWindow;
+      const data = await api('/api/stats?window=' + reqWindow + '&trendDays=30');
+      if (reqWindow !== currentWindow) return;
       const s = data.summary;
+      const decisionOn = !data.env || data.env.decisionEnabled !== false;
       const fp = [
-        currentWindow,
+        reqWindow,
         s ? s.totalCalls : 0,
         s ? s.totalSteps : 0,
         s ? s.totalSavedBytes : 0,
         s ? s.estimatedSavedMainTokens : 0,
         s ? s.avgDistillTokens : 0,
+        decisionOn,
         data.env ? data.env.revision : 0,
       ].join(':');
       if (isAutoPoll && fp === lastStatsFingerprint) return;
+      const shouldAnimate = lastLoadedWindow !== null && lastLoadedWindow === reqWindow && lastLoadedDecisionOn === decisionOn;
+      lastLoadedWindow = reqWindow;
+      lastLoadedDecisionOn = decisionOn;
       lastStatsFingerprint = fp;
       latestStats = s;
       latestSeries = data.dailySeries;
       latestRecentDistill = data.recentDistill || [];
       latestEnv = data.env;
-      renderDashboard();
+      renderDashboard(shouldAnimate);
     }
 
     async function loadConfigData(forcePopulate = false) {
@@ -3783,7 +4024,46 @@ airbrowse stats       # Print terminal savings summary</pre>
       } catch (_) {}
     }
 
-    async function installAgent(agentId, btnEl) {
+    let pendingInstallRequest = null;
+
+    function showMcpKeyCheckModal(agentId, btnEl) {
+      const modal = document.getElementById('mcp-key-check-modal');
+      if (!modal) return;
+      const L = t();
+      pendingInstallRequest = { agentId, btnEl };
+      document.getElementById('mcp-key-modal-title').textContent = L.mcpModalTitle;
+      document.getElementById('mcp-key-modal-desc').textContent = L.mcpModalDesc;
+      document.getElementById('btn-mcp-modal-config').textContent = L.mcpModalBtnConfig;
+      document.getElementById('btn-mcp-modal-disable').textContent = L.mcpModalBtnDisable;
+      document.getElementById('btn-mcp-modal-cancel').textContent = L.mcpModalBtnCancel;
+      modal.classList.remove('hidden');
+    }
+
+    function hideMcpKeyCheckModal() {
+      const modal = document.getElementById('mcp-key-check-modal');
+      if (modal) modal.classList.add('hidden');
+      pendingInstallRequest = null;
+    }
+
+    async function disableDecisionAndRefresh() {
+      const updated = await api('/api/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          expectedRevision: observedRevision,
+          patch: { decisionEnabled: false },
+        }),
+      });
+      populateSettingsForm(updated);
+      await loadStatsData(false);
+      showToast(t().toastDecisionDisabled, 'ok');
+      return updated;
+    }
+
+    async function installAgent(agentId, btnEl, skipKeyCheck = false) {
+      if (!skipKeyCheck && serverConfig && serverConfig.decisionEnabled !== false && !serverConfig.hasProviderKey) {
+        showMcpKeyCheckModal(agentId, btnEl);
+        return;
+      }
       const L = t();
       const statusEl = document.getElementById('agent-install-status');
       const includeRules = Boolean(document.getElementById('inp-include-rules') && document.getElementById('inp-include-rules').checked);
@@ -3835,8 +4115,39 @@ airbrowse stats       # Print terminal savings summary</pre>
     document.getElementById('agent-done-modal').onclick = (e) => {
       if (e.target && e.target.id === 'agent-done-modal') hideAgentDoneModal();
     };
+    document.getElementById('btn-mcp-modal-cancel').onclick = hideMcpKeyCheckModal;
+    document.getElementById('mcp-key-check-modal').onclick = (e) => {
+      if (e.target && e.target.id === 'mcp-key-check-modal') hideMcpKeyCheckModal();
+    };
+    document.getElementById('btn-mcp-modal-config').onclick = () => {
+      hideMcpKeyCheckModal();
+      switchTab('settings');
+      setTimeout(() => {
+        const keyInput = document.getElementById('inp-api-key');
+        if (keyInput) keyInput.focus();
+      }, 60);
+    };
+    document.getElementById('btn-mcp-modal-disable').onclick = async () => {
+      const req = pendingInstallRequest;
+      const btn = document.getElementById('btn-mcp-modal-disable');
+      btn.disabled = true;
+      try {
+        await disableDecisionAndRefresh();
+        hideMcpKeyCheckModal();
+        if (req) {
+          await installAgent(req.agentId, req.btnEl, true);
+        }
+      } catch (err) {
+        showToast(err.message, 'warn');
+      } finally {
+        btn.disabled = false;
+      }
+    };
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') hideAgentDoneModal();
+      if (e.key === 'Escape') {
+        hideAgentDoneModal();
+        hideMcpKeyCheckModal();
+      }
     });
 
     function renderMcpSnippet() {
@@ -4081,7 +4392,10 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.font = '12.5px ' + fontSans;
       ctx.fillText(isZh ? '低上下文浏览器 MCP · 真实收益报告' : 'Low-Context Browser MCP · Savings Report', PAD + 42, 55);
 
-      const provText = latestEnv ? (latestEnv.provider + ' / ' + latestEnv.model) : 'google / gemini-decision-1';
+      const decisionOn = !latestEnv || latestEnv.decisionEnabled !== false;
+      const provText = decisionOn
+        ? (latestEnv ? (latestEnv.provider + ' / ' + latestEnv.model) : 'google / gemini-decision-1')
+        : (isZh ? '双层模式 · 免密钥' : '2-Layer Mode · Zero-Key');
       ctx.font = '600 12px ' + fontMono;
       const provW = ctx.measureText(provText).width + 24;
       drawPill(W - PAD - provW, 24, provText, C.greenPillBg, C.greenPillText, '600 12px ' + fontMono, 28);
@@ -4202,19 +4516,22 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.font = '11.5px ' + fontSans;
       ctx.fillText(fitText(L.kpiTurnsSub(s.totalSteps, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns), kpiW - 36, '11.5px ' + fontSans), k2x + 18, row1Y + 130);
 
-      // KPI 3: Avg Distill Input
+      // KPI 3: Avg Distill Input (3-layer) OR Avg Compact Receipt (2-layer)
       const k3x = PAD + (kpiW + GAP) * 2;
       drawGlassCard(k3x, row1Y, kpiW, row1H, 16);
+      const avgRetTok = s.avgReturnedTokens ?? Math.round((s.totalReturnedBytes || 0) / 4 / Math.max(1, s.totalCalls || 1));
+      const k3Val = decisionOn ? s.avgDistillTokens : avgRetTok;
+      const k3Ok = decisionOn ? s.distillHealthy : (avgRetTok <= 1500);
       ctx.fillStyle = C.muted;
       ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(isZh ? '单次平均蒸馏' : 'Avg Distill Input', k3x + 18, row1Y + 28);
+      ctx.fillText(decisionOn ? (isZh ? '单次平均蒸馏' : 'Avg Distill Input') : L.kpiReceipt, k3x + 18, row1Y + 28);
       ctx.fillStyle = C.subtle;
       ctx.font = '500 10.5px ' + fontMono;
       ctx.textAlign = 'right';
-      ctx.fillText('DISTILL', k3x + kpiW - 18, row1Y + 27);
+      ctx.fillText(decisionOn ? 'DISTILL' : 'RECEIPT', k3x + kpiW - 18, row1Y + 27);
       ctx.textAlign = 'left';
 
-      const dNumStr = s.avgDistillTokens.toLocaleString();
+      const dNumStr = k3Val.toLocaleString();
       ctx.fillStyle = C.ink;
       ctx.font = '700 28px ' + fontMono;
       ctx.fillText(dNumStr, k3x + 18, row1Y + 66);
@@ -4223,70 +4540,114 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.font = '500 12.5px ' + fontSans;
       ctx.fillText('tokens', k3x + 24 + dNumW, row1Y + 65);
 
-      const dBadgeStr = s.distillHealthy ? L.distillHealthy : L.distillWarn;
+      const dBadgeStr = decisionOn ? (k3Ok ? L.distillHealthy : L.distillWarn) : (k3Ok ? L.receiptHealthy : L.receiptWarn);
       ctx.font = '600 11px ' + fontSans;
       const dBadgeW = ctx.measureText(dBadgeStr).width + 16;
-      drawPill(k3x + kpiW - 18 - dBadgeW, row1Y + 46, dBadgeStr, s.distillHealthy ? C.greenPillBg : C.amberPillBg, s.distillHealthy ? C.greenPillText : C.amberPillText, '600 11px ' + fontSans, 22);
+      drawPill(k3x + kpiW - 18 - dBadgeW, row1Y + 46, dBadgeStr, k3Ok ? C.greenPillBg : C.amberPillBg, k3Ok ? C.greenPillText : C.amberPillText, '600 11px ' + fontSans, 22);
 
-      // Distill progress bar
+      // Progress bar
       const barX = k3x + 18, barY = row1Y + 86, barW = kpiW - 36;
       roundRectPath(ctx, barX, barY, barW, 6, 3);
       ctx.fillStyle = C.track;
       ctx.fill();
-      const fillPct = Math.min(1, Math.max(0.05, s.avgDistillTokens / 5000));
+      const fillPct = Math.min(1, Math.max(0.05, k3Val / (decisionOn ? 5000 : 4000)));
       roundRectPath(ctx, barX, barY, barW * fillPct, 6, 3);
-      ctx.fillStyle = s.distillHealthy ? C.emeraldMid : '#f59e0b';
+      ctx.fillStyle = k3Ok ? C.emeraldMid : '#f59e0b';
       ctx.fill();
       ctx.fillStyle = C.subtle;
       ctx.font = '10px ' + fontMono;
       ctx.fillText('0', barX, barY + 18);
       ctx.textAlign = 'center';
-      ctx.fillText('3.5k', barX + barW * 0.45, barY + 18);
+      ctx.fillText(decisionOn ? '3.5k' : '1k', barX + barW * 0.45, barY + 18);
       ctx.textAlign = 'right';
-      ctx.fillText('50k TPM', barX + barW, barY + 18);
+      ctx.fillText(decisionOn ? '50k TPM' : '4k tok', barX + barW, barY + 18);
       ctx.textAlign = 'left';
       ctx.fillStyle = C.muted;
       ctx.font = '11.5px ' + fontSans;
-      ctx.fillText(fitText(isZh ? '稳守 Google 50k TPM 免费层安全线' : 'Safe for Google 50k TPM free tier', kpiW - 36, '11.5px ' + fontSans), k3x + 18, row1Y + 130);
+      ctx.fillText(fitText(decisionOn ? (isZh ? '稳守 Google 50k TPM 免费层安全线' : 'Safe for Google 50k TPM free tier') : L.kpiReceiptSub, kpiW - 36, '11.5px ' + fontSans), k3x + 18, row1Y + 130);
 
-      // KPI 4: Decision Calls
+      // KPI 4: Decision Calls (3-layer) OR Payload Intercepted Ring (2-layer)
       const k4x = PAD + (kpiW + GAP) * 3;
       drawGlassCard(k4x, row1Y, kpiW, row1H, 16);
-      ctx.fillStyle = C.muted;
-      ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(isZh ? '判断模型调用' : 'Decision Calls', k4x + 18, row1Y + 28);
-      ctx.fillStyle = C.subtle;
-      ctx.font = '500 10.5px ' + fontMono;
-      ctx.textAlign = 'right';
-      ctx.fillText('CALLS', k4x + kpiW - 18, row1Y + 27);
-      ctx.textAlign = 'left';
+      if (decisionOn) {
+        ctx.fillStyle = C.muted;
+        ctx.font = '600 13px ' + fontSans;
+        ctx.fillText(isZh ? '判断模型调用' : 'Decision Calls', k4x + 18, row1Y + 28);
+        ctx.fillStyle = C.subtle;
+        ctx.font = '500 10.5px ' + fontMono;
+        ctx.textAlign = 'right';
+        ctx.fillText('CALLS', k4x + kpiW - 18, row1Y + 27);
+        ctx.textAlign = 'left';
 
-      ctx.fillStyle = C.ink;
-      ctx.font = '700 28px ' + fontMono;
-      ctx.fillText(L.kpiCostVal(s.totalDecisionCalls.toLocaleString()), k4x + 18, row1Y + 66);
+        ctx.fillStyle = C.ink;
+        ctx.font = '700 28px ' + fontMono;
+        ctx.fillText(L.kpiCostVal(s.totalDecisionCalls.toLocaleString()), k4x + 18, row1Y + 66);
 
-      // 7-day real decision calls mini bars
-      const rawLast7 = (latestSeries || []).slice(-7);
-      const last7 = rawLast7.length < 7
-        ? Array.from({ length: 7 - rawLast7.length }, () => ({ decisionCalls: 0 })).concat(rawLast7)
-        : rawLast7;
-      const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
-      const qbGap = 5;
-      const qbW = (kpiW - 36 - qbGap * 6) / 7;
-      last7.forEach((d, bi) => {
-        const calls = Number(d && d.decisionCalls || 0);
-        const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
-        const bh = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
-        roundRectPath(ctx, k4x + 18 + bi * (qbW + qbGap), row1Y + 106 - bh, qbW, bh, 3);
-        ctx.fillStyle = hasCalls ? C.emeraldMid : C.track;
-        ctx.fill();
-      });
+        const rawLast7 = (latestSeries || []).slice(-7);
+        const last7 = rawLast7.length < 7
+          ? Array.from({ length: 7 - rawLast7.length }, () => ({ decisionCalls: 0 })).concat(rawLast7)
+          : rawLast7;
+        const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
+        const qbGap = 5;
+        const qbW = (kpiW - 36 - qbGap * 6) / 7;
+        last7.forEach((d, bi) => {
+          const calls = Number(d && d.decisionCalls || 0);
+          const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
+          const bh = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
+          roundRectPath(ctx, k4x + 18 + bi * (qbW + qbGap), row1Y + 106 - bh, qbW, bh, 3);
+          ctx.fillStyle = hasCalls ? C.emeraldMid : C.track;
+          ctx.fill();
+        });
 
-      const tokStr = fmtK(s.totalDecisionInputTokens);
-      const k4Sub = L.kpiCostSub(tokStr);
-      ctx.fillStyle = C.muted;
-      ctx.font = '11.5px ' + fontSans;
-      ctx.fillText(fitText(k4Sub, kpiW - 36, '11.5px ' + fontSans), k4x + 18, row1Y + 130);
+        const tokStr = fmtK(s.totalDecisionInputTokens);
+        const k4Sub = L.kpiCostSub(tokStr);
+        ctx.fillStyle = C.muted;
+        ctx.font = '11.5px ' + fontSans;
+        ctx.fillText(fitText(k4Sub, kpiW - 36, '11.5px ' + fontSans), k4x + 18, row1Y + 130);
+      } else {
+        ctx.fillStyle = C.muted;
+        ctx.font = '600 13px ' + fontSans;
+        ctx.fillText(isZh ? '拦截页面载荷' : 'Payload Intercepted', k4x + 18, row1Y + 28);
+        ctx.fillStyle = C.subtle;
+        ctx.font = '500 10.5px ' + fontMono;
+        ctx.textAlign = 'right';
+        ctx.fillText('PAYLOAD', k4x + kpiW - 18, row1Y + 27);
+        ctx.textAlign = 'left';
+
+        ctx.fillStyle = C.ink;
+        ctx.font = '700 28px ' + fontMono;
+        ctx.fillText(s.payloadReductionPct.toFixed(1) + '%', k4x + 18, row1Y + 72);
+        ctx.fillStyle = C.greenPillText;
+        ctx.font = '600 12px ' + fontSans;
+        ctx.fillText(L.kpiSavedBytes(fmtBytes(s.totalSavedBytes)), k4x + 18, row1Y + 96);
+
+        const tCx = k4x + kpiW - 46;
+        const tCy = row1Y + 74;
+        const tR = 27;
+        ctx.beginPath();
+        ctx.arc(tCx, tCy, tR, 0, Math.PI * 2);
+        ctx.strokeStyle = C.track;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        const tPct = Math.max(0, Math.min(100, s.payloadReductionPct)) / 100;
+        ctx.beginPath();
+        ctx.arc(tCx, tCy, tR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tPct);
+        ctx.strokeStyle = C.emeraldMid;
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.fillStyle = C.ink;
+        ctx.font = '700 13px ' + fontMono;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(Math.round(s.payloadReductionPct) + '%', tCx, tCy + 1);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        ctx.fillStyle = C.muted;
+        ctx.font = '11.5px ' + fontSans;
+        ctx.fillText(fitText(fmtBytes(s.totalRawSnapshotBytes) + ' → ' + fmtBytes(s.totalReturnedBytes), kpiW - 36, '11.5px ' + fontSans), k4x + 18, row1Y + 130);
+      }
 
       // ===== ROW 2: COST COMPRESSION DUAL FUNNELS (matching Image 2 middle card) =====
       const row2Y = row1Y + row1H + GAP;
@@ -4374,7 +4735,9 @@ airbrowse stats       # Print terminal savings summary</pre>
 
       const rawTokRaw = Math.round((s.totalRawSnapshotBytes || 0) / 4);
       const rawTokDenom = Math.max(1, rawTokRaw);
-      const distillTok = Math.max(0, s.totalDecisionInputTokens || 0);
+      const distillTok = decisionOn
+        ? Math.max(0, s.totalDecisionInputTokens || s.totalDistilledTokens || 0)
+        : Math.max(0, s.totalDistilledTokens || s.totalDecisionInputTokens || 0);
       const retTok = Math.max(0, Math.round((s.totalReturnedBytes || 0) / 4));
       const useM = rawTokRaw >= 1000000;
       const fmtU = (n) => n === 0 ? '0' : (useM ? (n / 1000000).toFixed(2) + 'M' : (n / 1000).toFixed(1) + 'K');
@@ -4408,8 +4771,9 @@ airbrowse stats       # Print terminal savings summary</pre>
       let lm2X = fLeftX + lb2W + 10;
       ctx.fillStyle = C.muted;
       ctx.font = '12px ' + fontSans;
-      ctx.fillText(L.funnelDistillLbl, lm2X, lb2Y + 19);
-      lm2X += ctx.measureText(L.funnelDistillLbl).width + 8;
+      const pngDistillLbl = decisionOn ? L.funnelDistillLbl : L.funnelDistillLblTwoLayer;
+      ctx.fillText(pngDistillLbl, lm2X, lb2Y + 19);
+      lm2X += ctx.measureText(pngDistillLbl).width + 8;
       ctx.fillStyle = C.ink;
       ctx.font = '700 12.5px ' + fontMono;
       ctx.fillText(fmtU(distillTok) + ' tokens', lm2X, lb2Y + 19);
@@ -4417,7 +4781,16 @@ airbrowse stats       # Print terminal savings summary</pre>
       drawPill(lm2X, lb2Y + 4, pctDistill.toFixed(1) + '%', C.greenPillBg, C.greenPillText, '600 11px ' + fontMono, 22);
 
       // L-Arrow 2
-      drawTaperedArrow(fLeftX + 2, lb2Y + 35, C.emeraldMid, isZh ? '零输出语义决策 + 精简结果回执' + (stage2Cut ? '，再过滤 ' : '') : 'Zero-output decision + compact receipt' + (stage2Cut ? ', -' : ''), stage2Cut ? (stage2Cut + '%') : '', '');
+      drawTaperedArrow(
+        fLeftX + 2,
+        lb2Y + 35,
+        C.emeraldMid,
+        decisionOn
+          ? (isZh ? '零输出语义决策 + 精简结果回执' + (stage2Cut ? '，再过滤 ' : '') : 'Zero-output decision + compact receipt' + (stage2Cut ? ', -' : ''))
+          : (isZh ? '本地规则定位 + 精简结果回执' + (stage2Cut ? '，再过滤 ' : '') : 'Local fast-path + compact receipt' + (stage2Cut ? ', -' : '')),
+        stage2Cut ? (stage2Cut + '%') : '',
+        ''
+      );
 
       // L-Bar 3
       const lb3Y = lb2Y + 62;
@@ -4426,10 +4799,11 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.fillStyle = C.emeraldLight;
       ctx.fill();
       let lm3X = fLeftX + lb3W + 10;
+      const pngFinalLbl = decisionOn ? L.funnelFinalLbl : L.funnelFinalLblTwoLayer;
       ctx.fillStyle = C.muted;
       ctx.font = '12px ' + fontSans;
-      ctx.fillText(L.funnelFinalLbl, lm3X, lb3Y + 19);
-      lm3X += ctx.measureText(L.funnelFinalLbl).width + 8;
+      ctx.fillText(pngFinalLbl, lm3X, lb3Y + 19);
+      lm3X += ctx.measureText(pngFinalLbl).width + 8;
       ctx.fillStyle = C.ink;
       ctx.font = '700 12.5px ' + fontMono;
       ctx.fillText(fmtU(retTok) + ' tokens', lm3X, lb3Y + 19);
@@ -4449,9 +4823,13 @@ airbrowse stats       # Print terminal savings summary</pre>
       const baseCalls = s.baselineTurns || 0;
       const baseDenom = Math.max(1, baseCalls);
       const actualCalls = s.multiStepCalls || 0;
-      const aiCalls = Math.min(actualCalls, s.multiStepAiCalls || 0);
-      const detCalls = s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - aiCalls);
-      const detCallPct = s.multiStepDeterministicRatePct ?? (actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0);
+      const aiCalls = decisionOn
+        ? Math.min(actualCalls, s.multiStepAiCalls || 0)
+        : Math.min(actualCalls, s.multiStepAgentHandoffCalls || 0);
+      const detCalls = decisionOn
+        ? (s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - aiCalls))
+        : Math.max(0, actualCalls - aiCalls);
+      const detCallPct = actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0;
       const multiDecisionTok = s.multiStepDecisionInputTokens ?? s.totalDecisionInputTokens;
       const pctCalls = baseCalls > 0 ? Math.min(100, (actualCalls / baseDenom) * 100) : 0;
       const pctAi = baseCalls > 0 ? Math.min(100, (aiCalls / baseDenom) * 100) : 0;
@@ -4511,21 +4889,27 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.font = '700 12.5px ' + fontMono;
       ctx.fillText(aiCalls + uCall, fRightX + 12, lb3Y + 19);
       let rm3X = fRightX + rb3W + 10;
-      const aiLbl = isZh ? '判断模型兜底' : 'Decision fallback';
+      const aiLbl = decisionOn ? (isZh ? '判断模型兜底' : 'Decision fallback') : L.funnelDecLblTwoLayer;
       ctx.fillStyle = C.muted;
       ctx.font = '12px ' + fontSans;
       ctx.fillText(aiLbl, rm3X, lb3Y + 19);
       rm3X += ctx.measureText(aiLbl).width + 8;
       const aiPW = drawPill(rm3X, lb3Y + 4, pctAi.toFixed(1) + '%', C.greenPillBg, C.greenPillText, '600 11px ' + fontMono, 22);
-      ctx.fillStyle = C.subtle;
-      ctx.font = '11.5px ' + fontMono;
-      ctx.fillText(fmtK(multiDecisionTok) + ' tok', rm3X + aiPW + 8, lb3Y + 19);
+      if (decisionOn) {
+        ctx.fillStyle = C.subtle;
+        ctx.font = '11.5px ' + fontMono;
+        ctx.fillText(fmtK(multiDecisionTok) + ' tok', rm3X + aiPW + 8, lb3Y + 19);
+      } else if (aiCalls === 0) {
+        ctx.fillStyle = C.subtle;
+        ctx.font = '11.5px ' + fontSans;
+        ctx.fillText(L.funnelHandoffZeroNote, rm3X + aiPW + 8, lb3Y + 19);
+      }
 
       // ===== ROW 3: 15-DAY PAYLOAD/CALLS TREND (LEFT) + PAYLOAD RING (RIGHT) =====
       const row3Y = row2Y + row2H + GAP;
       const row3H = 264;
-      const rightCardW = 340;
-      const leftCardW = W - PAD * 2 - GAP - rightCardW;
+      const rightCardW = decisionOn ? 340 : 0;
+      const leftCardW = decisionOn ? (W - PAD * 2 - GAP - rightCardW) : (W - PAD * 2);
 
       // Row 3 Left: 15-Day Payload & Calls Trend
       drawGlassCard(PAD, row3Y, leftCardW, row3H, 16);
@@ -4642,7 +5026,8 @@ airbrowse stats       # Print terminal savings summary</pre>
         });
       }
 
-      // Row 3 Right: Payload Interception Ring Card
+      // Row 3 Right: Payload Interception Ring Card (3-layer mode only; in 2-layer mode it lives in Row 1 Slot 4)
+      if (decisionOn) {
       const rx = PAD + leftCardW + GAP;
       drawGlassCard(rx, row3Y, rightCardW, row3H, 16);
       ctx.fillStyle = C.muted;
@@ -4700,6 +5085,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.textAlign = 'right';
       ctx.fillText((isZh ? '确定性直通 ' : 'Fast ') + s.deterministicRatePct.toFixed(0) + '%', rx + rightCardW - 20, row3Y + row3H - 22);
       ctx.textAlign = 'left';
+      }
 
       // ===== FOOTER (Left: local privacy note | Right: GitHub URL) =====
       const footY = H - 24;
@@ -4924,6 +5310,19 @@ airbrowse stats       # Print terminal savings summary</pre>
         if (keyInput) keyInput.focus();
       }, 60);
     };
+    const btnMcpDisable = document.getElementById('btn-mcp-disable-decision');
+    if (btnMcpDisable) {
+      btnMcpDisable.onclick = async () => {
+        btnMcpDisable.disabled = true;
+        try {
+          await disableDecisionAndRefresh();
+        } catch (err) {
+          showToast(err.message, 'warn');
+        } finally {
+          btnMcpDisable.disabled = false;
+        }
+      };
+    }
     document.getElementById('btn-dismiss-console-notice').onclick = async () => {
       const noticeEl = document.getElementById('console-notice');
       if (noticeEl) noticeEl.classList.add('hidden');
@@ -5068,6 +5467,13 @@ airbrowse stats       # Print terminal savings summary</pre>
       const hasVal = Boolean(inp && inp.value.trim().length > 0);
       document.getElementById('btn-confirm-key').classList.toggle('hidden', !hasVal);
       document.getElementById('btn-cancel-key').classList.toggle('hidden', !hasVal);
+    }
+    const inpDecToggle = document.getElementById('inp-decision-enabled');
+    if (inpDecToggle) {
+      inpDecToggle.addEventListener('change', () => {
+        syncDecisionUiState();
+        setDirty(true);
+      });
     }
     document.getElementById('prov-google').onclick = () => selectProviderCard('google', true);
     document.getElementById('prov-system-one').onclick = () => selectProviderCard('system-one', true);
@@ -5232,6 +5638,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       const payload = {
         expectedRevision: observedRevision,
         patch: {
+          decisionEnabled: document.getElementById('inp-decision-enabled').checked,
           provider: prov,
           model: document.getElementById('inp-model').value.trim(),
           baseUrl: document.getElementById('inp-base-url').value.trim(),

@@ -48,6 +48,7 @@ export interface SmartBrowseTuningConfig {
 
 export interface PersistedConfig {
   revision: number;
+  decisionEnabled?: boolean;
   provider: ProviderName;
   model?: string;
   baseUrl?: string;
@@ -63,6 +64,7 @@ export interface ResolvedConfig {
   configPath: string;
   metricsPath: string;
   revision: number;
+  decisionEnabled: boolean;
   provider: ProviderName;
   model: string;
   baseUrl: string;
@@ -74,6 +76,7 @@ export interface ResolvedConfig {
 }
 
 export interface ConfigPatch {
+  decisionEnabled?: boolean;
   provider?: ProviderName;
   model?: string;
   baseUrl?: string;
@@ -219,6 +222,7 @@ export function readPersistedConfig(configPath: string): PersistedConfig {
     const parsed = JSON.parse(raw) as Partial<PersistedConfig>;
     return {
       revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+      decisionEnabled: typeof parsed.decisionEnabled === 'boolean' ? parsed.decisionEnabled : undefined,
       provider: parsed.provider === 'system-one' ? 'system-one' : 'google',
       model: typeof parsed.model === 'string' ? parsed.model : undefined,
       baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : undefined,
@@ -243,6 +247,12 @@ export function loadConfig(options?: {
   const configPath = getConfigPath(homeDir);
   const metricsPath = getMetricsPath(homeDir);
   const persisted = readPersistedConfig(configPath);
+
+  const decisionEnabled =
+    overrides.decisionEnabled ??
+    parseBool(env.AIRBROWSE_DECISION_ENABLED ?? env.SMARTBROWSE_DECISION_ENABLED) ??
+    persisted.decisionEnabled ??
+    true;
 
   const rawEnvProvider = env.AIRBROWSE_PROVIDER ?? env.SMARTBROWSE_PROVIDER;
   const envProvider =
@@ -393,6 +403,7 @@ export function loadConfig(options?: {
     configPath,
     metricsPath,
     revision: persisted.revision,
+    decisionEnabled,
     provider,
     model,
     baseUrl,
@@ -452,6 +463,8 @@ export function patchConfigFile(
 
   const next: PersistedConfig = {
     revision: current.revision + 1,
+    decisionEnabled:
+      typeof patch.decisionEnabled === 'boolean' ? patch.decisionEnabled : current.decisionEnabled,
     provider: patch.provider ?? current.provider,
     model: patch.model !== undefined ? patch.model.trim() || undefined : current.model,
     baseUrl: patch.baseUrl !== undefined ? patch.baseUrl.trim() || undefined : current.baseUrl,
@@ -502,6 +515,7 @@ export function getActiveProviderKey(config: ResolvedConfig): string | undefined
 export function sanitizeConfigForDisplay(config: ResolvedConfig): Record<string, unknown> {
   return {
     revision: config.revision,
+    decisionEnabled: config.decisionEnabled,
     provider: config.provider,
     model: config.model,
     baseUrl: config.baseUrl,

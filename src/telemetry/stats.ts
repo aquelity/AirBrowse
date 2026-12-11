@@ -181,6 +181,7 @@ export function aggregateStats(
   let totalReturnedBytes = 0;
   let totalDecisionCalls = 0;
   let totalDecisionInputTokens = 0;
+  let totalDistilledTokens = 0;
   let totalEstimatedCostUsd = 0;
   let totalLatencyMs = 0;
   let completedCalls = 0;
@@ -200,6 +201,7 @@ export function aggregateStats(
     totalReturnedBytes += Math.max(0, event.returnedBytes);
     totalDecisionCalls += Math.max(0, event.decisionCalls);
     totalDecisionInputTokens += Math.max(0, event.decisionInputTokens);
+    totalDistilledTokens += Math.max(0, event.distilledTokens ?? event.decisionInputTokens ?? 0);
     totalEstimatedCostUsd += Math.max(0, event.estimatedCostUsd);
     totalLatencyMs += Math.max(0, event.latencyMs);
     if (event.status === 'completed') {
@@ -240,6 +242,9 @@ export function aggregateStats(
     (sum, event) => sum + Math.max(0, event.decisionInputTokens),
     0
   );
+  const multiStepAgentHandoffCalls = multiStepEvents.filter(
+    (event) => event.status !== 'completed'
+  ).length;
   const baselineTurns = multiStepCalls + savedMainModelTurns;
   const turnsReductionPct =
     baselineTurns > 0 ? Number(((savedMainModelTurns / baselineTurns) * 100).toFixed(1)) : 0;
@@ -250,6 +255,8 @@ export function aggregateStats(
     totalSteps > 0 ? Number(((deterministicSteps / totalSteps) * 100).toFixed(1)) : 0;
   const avgDistillTokens =
     totalDecisionCalls > 0 ? Math.round(totalDecisionInputTokens / totalDecisionCalls) : 0;
+  const avgReturnedTokens =
+    totalCalls > 0 ? Math.round(totalReturnedBytes / 4 / totalCalls) : 0;
   const avgLatencyMs = totalCalls > 0 ? Math.round(totalLatencyMs / totalCalls) : 0;
   const successRatePct = totalCalls > 0 ? Number(((completedCalls / totalCalls) * 100).toFixed(1)) : 0;
 
@@ -261,6 +268,7 @@ export function aggregateStats(
     multiStepDeterministicCalls,
     multiStepDeterministicRatePct,
     multiStepDecisionInputTokens,
+    multiStepAgentHandoffCalls,
     totalSteps,
     savedMainModelTurns,
     baselineTurns,
@@ -272,8 +280,10 @@ export function aggregateStats(
     totalSavedBytes,
     payloadReductionPct,
     estimatedSavedMainTokens: Math.round(totalSavedBytes / 4),
+    avgReturnedTokens,
     totalDecisionCalls,
     totalDecisionInputTokens,
+    totalDistilledTokens,
     avgDistillTokens,
     distillHealthy: avgDistillTokens <= DISTILL_HEALTHY_TARGET,
     googleTodayRequests,

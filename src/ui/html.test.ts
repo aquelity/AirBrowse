@@ -45,4 +45,19 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('.about-update-box .btn { height: 28px;');
     expect(html).toContain('.update-status-pill { display: inline-flex; align-items: center; height: 28px;');
   });
+
+  it('includes V1.1 optional Decision AI controls, 2-layer adaptive layout, and valid inline JS', () => {
+    expect(html).toContain('id="inp-decision-enabled"');
+    expect(html).toContain('id="mcp-key-check-modal"');
+    expect(html).toContain('id="card-kpi-payload-top"');
+    expect(html).toContain('.trend-distill-grid.full-width');
+    expect(html).toContain('funnelDistillLblTwoLayer');
+    expect(html).toContain('funnelDecLblTwoLayer');
+    expect(html).toContain('multiStepAgentHandoffCalls');
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    // Parse inline JS to ensure zero syntax errors after template edits
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
 });

@@ -148,6 +148,24 @@ function resolveDefaultDesktopDir(platform: NodeJS.Platform): string {
   return path.join(os.homedir(), 'Desktop');
 }
 
+export function hasExistingDesktopShortcut(options?: {
+  desktopDir?: string;
+  platform?: NodeJS.Platform;
+}): boolean {
+  const platform = options?.platform ?? process.platform;
+  const desktopDir = options?.desktopDir ?? resolveDefaultDesktopDir(platform);
+  if (platform === 'darwin') {
+    return fs.existsSync(path.join(desktopDir, 'AirBrowse Console.app'));
+  }
+  if (platform === 'win32') {
+    return (
+      fs.existsSync(path.join(desktopDir, 'AirBrowse Console.lnk')) ||
+      fs.existsSync(path.join(desktopDir, 'AirBrowse Console.vbs'))
+    );
+  }
+  return fs.existsSync(path.join(desktopDir, 'AirBrowse Console.desktop'));
+}
+
 export function launchDetachedUi(args: string[] = []): boolean {
   const cliEntry = resolveDefaultCliEntry();
   if (!fs.existsSync(cliEntry)) {

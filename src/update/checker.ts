@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { hasExistingDesktopShortcut } from '../ui/desktop.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -238,6 +239,7 @@ export async function runGlobalUpgrade(options?: {
   platform?: NodeJS.Platform;
   packageManager?: PackageManager;
   execFileImpl?: ExecFileLike;
+  hasDesktopShortcut?: (opts?: { platform?: NodeJS.Platform }) => boolean;
 }): Promise<UpgradeExecutionResult> {
   const packageName = options?.packageName ?? DEFAULT_PACKAGE_NAME;
   const platform = options?.platform ?? process.platform;
@@ -247,6 +249,7 @@ export async function runGlobalUpgrade(options?: {
   const args = pm === 'pnpm' ? ['add', '-g', `${packageName}@latest`] : ['install', '-g', `${packageName}@latest`];
   const command = getUpgradeCommand(packageName, pm);
   const runExec: ExecFileLike = options?.execFileImpl ?? (execFileAsync as unknown as ExecFileLike);
+  const checkShortcut = options?.hasDesktopShortcut ?? hasExistingDesktopShortcut;
 
   try {
     const { stdout, stderr } = await runExec(bin, args, {
@@ -256,6 +259,19 @@ export async function runGlobalUpgrade(options?: {
       shell: isWin,
     });
     clearUpdateCache();
+    try {
+      if (checkShortcut({ platform })) {
+        const cliBin = isWin ? 'airbrowse.cmd' : 'airbrowse';
+        await runExec(cliBin, ['start', '--no-open'], {
+          timeout: 15_000,
+          maxBuffer: 512 * 1024,
+          windowsHide: true,
+          shell: isWin,
+        });
+      }
+    } catch {
+      // Best-effort shortcut refresh; never fail an already-succeeded upgrade
+    }
     const combined = [stdout, stderr].filter(Boolean).join('\n').trim();
     return {
       ok: true,

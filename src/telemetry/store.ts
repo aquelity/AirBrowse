@@ -99,6 +99,9 @@ function sanitizeTelemetryEvent(value: unknown): TelemetryEvent | null {
     const cleanDomain = stripUnsafeChars(ev.domain, 253);
     if (cleanDomain) clean.domain = cleanDomain;
   }
+  if (isFiniteNonNeg(ev.distilledTokens)) {
+    clean.distilledTokens = ev.distilledTokens;
+  }
   return clean;
 }
 

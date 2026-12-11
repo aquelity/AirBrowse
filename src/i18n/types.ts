@@ -19,6 +19,7 @@ export interface I18nMessages {
     apiKey: string;
     keyConfigured: (masked: string) => string;
     keyMissing: string;
+    decisionDisabled: string;
     browser: string;
     browserFound: (label: string) => string;
     browserMissing: string;

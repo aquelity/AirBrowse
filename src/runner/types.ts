@@ -84,6 +84,7 @@ export interface SingleStepResult {
   pageFeedback?: string[];
   decisionCalls: number;
   decisionInputTokens: number;
+  distilledTokens?: number;
   rawSnapshotBytes: number;
   latencyMs: number;
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { detectLocalBrowser } from './browser/manager.js';
+import { runInitWizard } from './cli/init-wizard.js';
 import {
   getActiveProviderKey,
   loadConfig,
@@ -47,6 +48,12 @@ function printHelp(langSetting?: LangSetting): void {
 
 async function runInit(args: string[]): Promise<void> {
   const langFlag = parseLangFlag(args);
+  const nonInteractive = args.includes('--non-interactive') || !process.stdin.isTTY;
+  if (!nonInteractive) {
+    await runInitWizard({ langFlag });
+    return;
+  }
+
   const config = loadConfig();
   const lang = resolveLang(langFlag ?? config.ui.lang);
   const t = getMessages(lang).init;
@@ -83,14 +90,18 @@ async function runDoctor(args: string[]): Promise<void> {
   console.log(t.title);
   console.log('='.repeat(56));
   console.log(`[OK] ${t.nodeVersion}: ${process.version}`);
-  console.log(`[OK] ${t.provider}: ${config.provider} (${config.model}) -> ${config.baseUrl}`);
 
-  const activeKey = getActiveProviderKey(config);
-  if (activeKey) {
-    console.log(`[OK] ${t.apiKey}: ${t.keyConfigured(maskSecret(activeKey))}`);
+  if (!config.decisionEnabled) {
+    console.log(`[OK] ${t.provider}: ${t.decisionDisabled}`);
   } else {
-    warnings += 1;
-    console.log(`[WARN] ${t.apiKey}: ${t.keyMissing}`);
+    console.log(`[OK] ${t.provider}: ${config.provider} (${config.model}) -> ${config.baseUrl}`);
+    const activeKey = getActiveProviderKey(config);
+    if (activeKey) {
+      console.log(`[OK] ${t.apiKey}: ${t.keyConfigured(maskSecret(activeKey))}`);
+    } else {
+      warnings += 1;
+      console.log(`[WARN] ${t.apiKey}: ${t.keyMissing}`);
+    }
   }
 
   const detected = detectLocalBrowser(config.browser.channel);
@@ -114,7 +125,9 @@ async function runDoctor(args: string[]): Promise<void> {
 
   console.log(`[INFO] ${t.proxy}: ${config.network.proxy ? 'Configured' : t.proxyNone}`);
 
-  if (live) {
+  if (live && !config.decisionEnabled) {
+    console.log(`[INFO] ${t.decisionDisabled}`);
+  } else if (live) {
     console.log(`[INFO] ${t.liveCheckStart}`);
     try {
       const provider = createDecisionProvider(config);

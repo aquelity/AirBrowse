@@ -53,14 +53,14 @@
 
 AirBrowse 会自动探测复用你本机已安装的 Chrome / Edge（无需首次下载 300MB 浏览器），所有 API 密钥、浏览器偏好与调优参数统一保存在本地 `~/.airbrowse/config.json`，客户端 MCP 配置文件里无需写入明文密钥。
 
-1. **1 分钟领取免费判断模型密钥**（[Google AI Studio](https://aistudio.google.com/app/apikey)，无需绑卡，每天免费 10,000 次请求；完整申请条件与备用方案见下方[前置准备](#前置准备申请判断型-ai-密钥1-分钟)）。
-2. **创建桌面图标并打开可视化控制台**：
+1. **可选（推荐）：1 分钟领取免费判断模型密钥**（[Google AI Studio](https://aistudio.google.com/app/apikey)，无需绑卡，每天免费 10,000 次请求；完整说明见下方[前置准备](#前置准备可选配置判断型-ai-密钥推荐1-分钟)）。如果暂时不想配 Key，也可以在引导或控制台里关闭第三层判断型 AI，以**双层免密钥模式**直接零门槛开跑（本地 DOM 噪音过滤与多步轮次压缩照常生效）。
+2. **创建桌面图标并打开可视化控制台**（或直接运行 `npx -y @aquelity/airbrowse@latest init` 走纯终端交互向导）：
 
 ```bash
 npx -y @aquelity/airbrowse@latest start
 ```
 
-控制台打开后（以后随时双击桌面 **AirBrowse Console** 图标），在「参数配置」粘贴 API Key，再切到「MCP 接入」页**点击按钮一键接入 Claude Code / Codex / Cursor**（并自动写入全局引导规则）。
+控制台打开后（以后随时双击桌面 **AirBrowse Console** 图标），在「参数配置」粘贴 API Key（或关闭判断型 AI 切为免密钥模式），再切到「MCP 接入」页**点击按钮一键接入 Claude Code / Codex / Cursor**（并自动写入全局引导规则）。
 
 3. **照常向 AI 下达网页任务**（如“打开管理后台，帮我新建一条商品配置并提交”）；随时在控制台看板查看实时滚动的累计省下 Token、**成本压缩双漏斗**与免费层额度余量。
 
@@ -122,6 +122,7 @@ AirBrowse 底层同样基于 `playwright-core` 驱动，与 Playwright MCP 并�
 
 ## 项目亮点
 
+- **可选第三层判断型 AI（支持免密钥运行）**：默认推荐开启判断型 AI 在复杂页面自动兜底；如暂不配置 API Key，也可一键关闭切换为**双层免密钥模式**，零密钥享受本地 DOM 噪音过滤与多步轮次压缩，遇到歧义元素时自动交回主 Agent 处理。
 - **原生双协议判断模型（免费层友好）**：原生直连 Google Gemini Decision 1（免费层提供 10,000 次/天、50,000 TPM、0 输出 Token），同时原生支持 TypeSafe JEV / System One 协议（兼容 OpenRouter 与 LM Studio 本地判断模型）。
 - **三段式 DOM 蒸馏 + 确定性零成本直通**：唯一可确定性匹配的控件（内置中英文常见动作词剥离与必填星号清理）直接 0 AI 执行；复杂重度页面交由判断模型在 ≤ 3,500 tokens 安全线内精准选择。
 - **有界短链与防误点护栏**：单轮 `browser_run_steps` 串联填表、点选、文件上传（`upload`）、条件等待（`wait`）与预期验证；内置直接选择器 ~350ms 预检快败（禁用/隐藏控件不干等 8 秒）、Toast/告警 `pageFeedback` 自动回传，以及同名歧义、元素过期、验证失败即刻早停。
@@ -176,9 +177,9 @@ AirBrowse 底层同样基于 `playwright-core` 驱动，与 Playwright MCP 并�
 
 环境要求：**Node.js >= 20**，本机已安装 Google Chrome 或 Microsoft Edge（若均未安装，亦支持 Playwright Chromium）。
 
-### 前置准备：申请判断型 AI 密钥（1 分钟）
+### 前置准备：可选配置判断型 AI 密钥（推荐，1 分钟）
 
-AirBrowse 的日常简单控件会优先走 **0-AI 确定性直通**，但在复杂语义与重度业务页面中，需要一个**零输出 Token 的轻量判断型 AI** 来低成本兜底定位。以下两种原生协议任选其一即可：
+AirBrowse 的日常简单控件会优先走 **0-AI 确定性直通**；在复杂语义与重度业务页面中，推荐开启**零输出 Token 的轻量判断型 AI** 低成本兜底定位（**默认开启**）。如果暂时不想申请密钥，也可以在 `airbrowse init` 或控制台中关闭判断型 AI，以**双层免密钥模式**直接运行。若开启判断型 AI，以下两种原生协议任选其一即可：
 
 | 判断模型提供方 | 获取密钥入口 | 申请条件与操作路径 | 免费额度 / 费用与限制说明 |
 | -------------- | ------------ | ------------------ | -------------------------- |
@@ -202,22 +203,25 @@ npx -y @aquelity/airbrowse@latest start
    - **一键安装**：支持 **Claude Code、Codex、Cursor**，勾选「同时写入全局引导规则（`CLAUDE.md` / `AGENTS.md`）」后点击按钮即可自动完成注册（修改前会自动留存 `.airbrowse.bak` 备份）。
    - **手动安装**：同一页面也提供各客户端的手动配置片段与引导规则一键复制。
 
-### 方式二：纯命令行接入
+### 方式二：纯命令行交互式接入
 
-适合习惯终端工作流、直接通过 CLI 注册 MCP 的用户：
+适合习惯终端工作流的用户——一条命令启动 4 步交互向导（选语言 → 是否开启第三层判断型 AI → 条件填 Key → 一键写入 Claude Code / Codex / Cursor）：
 
 ```bash
-# 1. 启动控制台或写入本地配置（密钥保存在 ~/.airbrowse/config.json）
-npx -y @aquelity/airbrowse@latest start
+npx -y @aquelity/airbrowse@latest init
+```
 
-# 2. 注册到 Claude Code
+如需手动通过 CLI 或配置文件注册：
+
+```bash
+# 注册到 Claude Code
 claude mcp add airbrowse -- npx -y @aquelity/airbrowse
 
-# 3. 注册到 Codex（CLI 一行注册）
+# 注册到 Codex（CLI 一行注册）
 codex mcp add airbrowse -- npx -y @aquelity/airbrowse
 ```
 
-如使用配置文件手动注册：
+配置文件片段：
 
 - **Codex**（追加到 `~/.codex/config.toml`）：
 
@@ -353,9 +357,11 @@ airbrowse stats import ./office-events.jsonl --mode append
 | `browser_session` | 会话与标签页管理（`list` / `select` / `close` / `reset` / `status`） |
 
 ```bash
+airbrowse init                               # 启动 4 步交互式初始化向导（语言、模式、密钥、一键接入客户端）
+airbrowse init --non-interactive             # 非交互模式，直接输出可复制的 MCP 配置片段
 airbrowse start                              # 创建桌面快捷方式并打开独立窗口控制台
 airbrowse start --no-open                    # 仅创建或刷新桌面快捷方式
-airbrowse doctor --live                      # 体检本机浏览器、配置与判断模型连通性
+airbrowse doctor --live                      # 体检本机浏览器、配置与判断模型连通性（免密钥模式自动跳过 API 探测）
 airbrowse stats                              # 在终端打印本地省 Token 与轮次汇总
 ```
 

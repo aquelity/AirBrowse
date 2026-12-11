@@ -728,6 +728,7 @@ export class SmartBrowseRunner {
         model: result.decisionCalls > 0 ? config.model : 'deterministic',
         decisionCalls: metrics.decisionCalls,
         decisionInputTokens: metrics.decisionInputTokens,
+        distilledTokens: result.distilledTokens ?? metrics.decisionInputTokens,
         estimatedCostUsd: metrics.estimatedDecisionCostUsd,
         latencyMs: metrics.latencyMs,
       });
@@ -755,6 +756,7 @@ export class SmartBrowseRunner {
     let deterministicSteps = 0;
     let totalDecisionCalls = 0;
     let totalDecisionInputTokens = 0;
+    let totalDistilledTokens = 0;
     let totalRawSnapshotBytes = 0;
     let finalStatus: StepStatus = 'completed';
     let stoppedAtStep: number | undefined;
@@ -786,6 +788,7 @@ export class SmartBrowseRunner {
 
         totalDecisionCalls += stepRes.decisionCalls;
         totalDecisionInputTokens += stepRes.decisionInputTokens;
+        totalDistilledTokens += stepRes.distilledTokens ?? stepRes.decisionInputTokens;
         totalRawSnapshotBytes += stepRes.rawSnapshotBytes;
         if (stepRes.deterministic) {
           deterministicSteps += 1;
@@ -885,6 +888,7 @@ export class SmartBrowseRunner {
         model: totalDecisionCalls > 0 ? config.model : 'deterministic',
         decisionCalls: totalDecisionCalls,
         decisionInputTokens: totalDecisionInputTokens,
+        distilledTokens: totalDistilledTokens,
         estimatedCostUsd: estimatedDecisionCostUsd,
         latencyMs: draftPayload.metrics.latencyMs,
       });
@@ -1028,6 +1032,7 @@ export class SmartBrowseRunner {
         model: 'deterministic',
         decisionCalls: 0,
         decisionInputTokens: 0,
+        distilledTokens: Math.round(returnedBytes / 4),
         estimatedCostUsd: 0,
         latencyMs: metrics.latencyMs,
       });
@@ -1260,8 +1265,47 @@ export class SmartBrowseRunner {
     let deterministic = Boolean(chosenCandidate);
     let decisionCalls = 0;
     let decisionInputTokens = 0;
+    const distilledTokens = distilled.estimatedTokens;
 
-    // 5. Semantic decision model path
+    // 5. Semantic decision model path (or 2-layer Zero-Key graceful degradation)
+    if (!chosenCandidate && !config.decisionEnabled) {
+      const topCandidates = distilled.candidates.slice(0, 8);
+      const alternatives: StepAlternative[] = topCandidates.map((c) => ({
+        id: c.id,
+        role: c.role,
+        name: c.name,
+        ...(c.contextAnchor ? { contextAnchor: c.contextAnchor } : {}),
+        probability: 0,
+      }));
+      if (alternatives.length === 0) {
+        return {
+          status: 'no_match',
+          action: step.action,
+          deterministic: false,
+          verification: { status: 'skipped', evidence: 'Decision AI disabled and no compatible candidates found' },
+          reason: `Layer-3 Decision AI is disabled (2-layer mode) and no candidate matched intent "${step.intent ?? ''}".`,
+          decisionCalls: 0,
+          decisionInputTokens: 0,
+          distilledTokens,
+          rawSnapshotBytes: distilled.rawSnapshotBytes,
+          latencyMs: Date.now() - start,
+        };
+      }
+      return {
+        status: 'ambiguous',
+        action: step.action,
+        deterministic: false,
+        verification: { status: 'skipped', evidence: 'Decision AI disabled; returning distilled candidates to main agent' },
+        reason: `Layer-3 Decision AI is disabled (2-layer mode) and no unique deterministic match was found for "${step.intent ?? ''}". Retry with selector: '[data-sb-id="<id>"]' from alternatives or provide an exact element label / narrower scope.`,
+        alternatives,
+        decisionCalls: 0,
+        decisionInputTokens: 0,
+        distilledTokens,
+        rawSnapshotBytes: distilled.rawSnapshotBytes,
+        latencyMs: Date.now() - start,
+      };
+    }
+
     if (!chosenCandidate) {
       let provider: DecisionProvider;
       try {
@@ -1403,6 +1447,7 @@ export class SmartBrowseRunner {
         verification: { status: 'skipped', evidence: 'dryRun enabled' },
         decisionCalls,
         decisionInputTokens,
+        distilledTokens,
         rawSnapshotBytes: distilled.rawSnapshotBytes,
         latencyMs: Date.now() - start,
       };
@@ -1420,6 +1465,7 @@ export class SmartBrowseRunner {
         reason: `Frame ${chosenCandidate.frameIndex} is no longer attached`,
         decisionCalls,
         decisionInputTokens,
+        distilledTokens,
         rawSnapshotBytes: distilled.rawSnapshotBytes,
         latencyMs: Date.now() - start,
       };
@@ -1439,6 +1485,7 @@ export class SmartBrowseRunner {
         reason: freshness.reason,
         decisionCalls,
         decisionInputTokens,
+        distilledTokens,
         rawSnapshotBytes: distilled.rawSnapshotBytes,
         latencyMs: Date.now() - start,
       };
@@ -1470,6 +1517,7 @@ export class SmartBrowseRunner {
         reason: verification.status === 'failed' ? verification.evidence : undefined,
         decisionCalls,
         decisionInputTokens,
+        distilledTokens,
         rawSnapshotBytes: distilled.rawSnapshotBytes,
         latencyMs: Date.now() - start,
       };
@@ -1483,6 +1531,7 @@ export class SmartBrowseRunner {
         reason: summarizePlaywrightError(error),
         decisionCalls,
         decisionInputTokens,
+        distilledTokens,
         rawSnapshotBytes: distilled.rawSnapshotBytes,
         latencyMs: Date.now() - start,
       };

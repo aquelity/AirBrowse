@@ -39,6 +39,7 @@ describe('version update checker', () => {
       platform: 'win32',
       packageManager: 'pnpm',
       execFileImpl: mockExec,
+      hasDesktopShortcut: () => false,
     });
     expect(winPnpm.ok).toBe(true);
     expect(winPnpm.command).toBe('pnpm add -g @aquelity/airbrowse@latest');
@@ -52,6 +53,7 @@ describe('version update checker', () => {
       platform: 'win32',
       packageManager: 'npm',
       execFileImpl: mockExec,
+      hasDesktopShortcut: () => false,
     });
     expect(winNpm.ok).toBe(true);
     expect(calls[1]).toEqual({
@@ -64,6 +66,7 @@ describe('version update checker', () => {
       platform: 'darwin',
       packageManager: 'npm',
       execFileImpl: mockExec,
+      hasDesktopShortcut: () => false,
     });
     expect(macNpm.ok).toBe(true);
     expect(calls[2]).toEqual({
@@ -71,6 +74,31 @@ describe('version update checker', () => {
       args: ['install', '-g', '@aquelity/airbrowse@latest'],
       shell: false,
     });
+    expect(calls).toHaveLength(3);
+  });
+
+  it('silently refreshes an existing desktop shortcut after upgrade without failing on refresh error', async () => {
+    const calls: Array<{ file: string; args: readonly string[]; shell?: boolean }> = [];
+    const mockExec: ExecFileLike = async (file, args, options) => {
+      calls.push({ file, args, shell: options.shell });
+      if (file === 'airbrowse.cmd') {
+        throw new Error('shortcut refresh failed');
+      }
+      return { stdout: 'ok', stderr: '' };
+    };
+
+    const res = await runGlobalUpgrade({
+      platform: 'win32',
+      packageManager: 'pnpm',
+      execFileImpl: mockExec,
+      hasDesktopShortcut: () => true,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(calls).toEqual([
+      { file: 'pnpm.cmd', args: ['add', '-g', '@aquelity/airbrowse@latest'], shell: true },
+      { file: 'airbrowse.cmd', args: ['start', '--no-open'], shell: true },
+    ]);
   });
 
   it('compares semver versions accurately including prereleases', () => {

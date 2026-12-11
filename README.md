@@ -53,14 +53,14 @@
 
 AirBrowse automatically detects and reuses your local Chrome or Edge installation (no 300MB browser download on first run). All API keys and browser preferences live in `~/.airbrowse/config.json`, so you never put plaintext keys in client MCP configs.
 
-1. **Get a free Decision AI API key in 1 minute** ([Google AI Studio](https://aistudio.google.com/app/apikey), no credit card required, 10,000 free requests/day — see [Prerequisite](#prerequisite-get-a-decision-ai-api-key-1-min) below for full conditions & offline options).
-2. **Create the desktop icon and open the visual console**:
+1. **Optional (Recommended): Get a free Decision AI API key in 1 minute** ([Google AI Studio](https://aistudio.google.com/app/apikey), no credit card required, 10,000 free requests/day — see [Prerequisite](#prerequisite-optional-decision-ai-api-key-recommended-1-min) below). Want to try it with **zero API key** first? Simply toggle off Layer-3 Decision AI during setup to run in **2-layer Zero-Key mode** (local DOM noise filtering + multi-step turn compression stay active).
+2. **Create the desktop icon and open the visual console** (or run the interactive CLI wizard via `npx -y @aquelity/airbrowse@latest init`):
 
 ```bash
 npx -y @aquelity/airbrowse@latest start
 ```
 
-Once the console opens (or double-click the **AirBrowse Console** desktop icon anytime), paste your API key in **Parameters**, then open **MCP Setup** and **click One-Click Install for Claude Code, Codex, or Cursor** (which also optionally writes global guidance rules).
+Once the console opens (or double-click the **AirBrowse Console** desktop icon anytime), paste your API key in **Parameters** (or switch off Decision AI for Zero-Key mode), then open **MCP Setup** and **click One-Click Install for Claude Code, Codex, or Cursor** (which also optionally writes global guidance rules).
 
 3. **Run web tasks normally** and inspect real-time saved tokens, **Cost Compression Funnels**, and free-tier quota usage in the console.
 
@@ -122,6 +122,7 @@ AirBrowse is powered by `playwright-core` under the hood and coexists cleanly wi
 
 ## Key Highlights
 
+- **Optional Layer-3 Decision AI (Zero-Key Ready)**: Works out of the box even without an API key — disable Decision AI to run in **2-layer Zero-Key mode** (local DOM noise filtering + multi-step turn compression, handing ambiguous steps cleanly back to your main agent), or enable Decision AI (recommended) for automatic semantic fallback on complex pages.
 - **Dual Native Decision Protocols (Free-Tier Friendly)**: Native Google Gemini Decision 1 support (free tier: 10,000 RPD, 50,000 TPM, 0 output tokens) plus native TypeSafe JEV / System One support (OpenRouter & local LM Studio).
 - **3-Stage DOM Distillation + 0-AI Deterministic Fast-Path**: Uniquely matched controls (with CN/EN action-verb stripping) execute directly with zero API calls; complex pages stay cleanly inside the ≤ 3,500-token guard.
 - **Bounded Multi-Step Chains & Safety Guards**: Batch fill, click, select, upload, and bounded waits in one `browser_run_steps` turn; includes ~350ms direct-selector preflight checks, toast/alert `pageFeedback` receipts, and immediate early-stop on ambiguity or verification failure.
@@ -176,9 +177,9 @@ Measured on macOS (Node.js v24, local Chrome, `google/gemini-decision-1` via `pn
 
 Requirements: **Node.js >= 20** and local Google Chrome or Microsoft Edge (Playwright Chromium also supported).
 
-### Prerequisite: Get a Decision AI API Key (1 min)
+### Prerequisite: Optional Decision AI API Key (Recommended, 1 min)
 
-Routine unique controls run via AirBrowse's **0-AI deterministic fast-path**, while complex semantic pages rely on a lightweight **zero-output Decision AI** as a low-cost fallback. Pick either natively supported provider:
+Routine unique controls run via AirBrowse's **0-AI deterministic fast-path**, while complex semantic pages benefit from a lightweight **zero-output Decision AI** as a low-cost fallback (**enabled by default**). If you prefer not to configure a key right now, you can disable Layer-3 Decision AI in `airbrowse init` or the console to run in **2-layer Zero-Key mode** immediately. Otherwise, pick either natively supported provider:
 
 | Decision Provider | Where to Get a Key | Signup Conditions & Steps | Free Tier / Pricing & Limits |
 | ----------------- | ------------------ | ------------------------- | ---------------------------- |
@@ -202,22 +203,25 @@ npx -y @aquelity/airbrowse@latest start
    - **One-Click Install**: Supports **Claude Code, Codex, and Cursor**. Keep **Also append global guidance rules (`CLAUDE.md` / `AGENTS.md`)** enabled and click **One-Click Install** (automatically saves a `.airbrowse.bak` backup before editing).
    - **Manual Fallback**: Copyable CLI, TOML, JSON, and rule snippets are right below on the same page.
 
-### Option 2: Pure CLI Setup
+### Option 2: Pure CLI Interactive Setup
 
-Best for terminal-first workflows:
+Best for terminal-first workflows — run the 4-step interactive wizard (choose language → enable/disable Layer-3 Decision AI → optional API key → one-click install for Claude Code / Codex / Cursor):
 
 ```bash
-# 1. Configure your Decision AI key (saved locally to ~/.airbrowse/config.json)
-npx -y @aquelity/airbrowse@latest start
+npx -y @aquelity/airbrowse@latest init
+```
 
-# 2. Register in Claude Code
+Or register manually via CLI / config files:
+
+```bash
+# Claude Code
 claude mcp add airbrowse -- npx -y @aquelity/airbrowse
 
-# 3. Register in Codex (CLI one-liner)
+# Codex (CLI one-liner)
 codex mcp add airbrowse -- npx -y @aquelity/airbrowse
 ```
 
-Or add manually to config files:
+Config file snippets:
 
 - **Codex** (`~/.codex/config.toml`):
 
@@ -353,9 +357,11 @@ airbrowse stats import ./office-events.jsonl --mode append
 | `browser_session` | List, select, reset, or close active browser tabs and sessions |
 
 ```bash
+airbrowse init                               # Interactive 4-step CLI setup wizard (language, mode, key, one-click agent install)
+airbrowse init --non-interactive             # Print copyable MCP snippets without prompts
 airbrowse start                              # Create desktop shortcut & open standalone console
 airbrowse start --no-open                    # Only create/refresh desktop shortcut
-airbrowse doctor --live                      # Verify browser, config, and live decision API connectivity
+airbrowse doctor --live                      # Verify browser, config, and decision API connectivity (skips API check in Zero-Key mode)
 airbrowse stats                              # Print local savings summary in terminal
 ```
 

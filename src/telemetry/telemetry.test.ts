@@ -267,4 +267,55 @@ describe('telemetry and i18n modules', () => {
     expect(() => importTelemetryEvents(metricsPath, 'invalid-only\n', 'replace')).toThrow();
     expect(readTelemetryEvents(metricsPath)).toHaveLength(1);
   });
+
+  it('aggregates 2-layer Zero-Key metrics: totalDistilledTokens, avgReturnedTokens, multiStepAgentHandoffCalls', () => {
+    const now = new Date('2026-12-11T08:00:00Z');
+    const summary = aggregateStats(
+      [
+        {
+          ts: now.toISOString(),
+          tool: 'browser_run_steps',
+          domain: 'app.local',
+          status: 'completed',
+          stepsExecuted: 4,
+          savedMainModelTurns: 3,
+          deterministicSteps: 4,
+          rawSnapshotBytes: 40000,
+          returnedBytes: 800,
+          distilledTokens: 1200,
+          provider: 'none',
+          model: 'none',
+          decisionCalls: 0,
+          decisionInputTokens: 0,
+          estimatedCostUsd: 0,
+          latencyMs: 420,
+        },
+        {
+          ts: now.toISOString(),
+          tool: 'browser_run_steps',
+          domain: 'app.local',
+          status: 'ambiguous',
+          stepsExecuted: 2,
+          savedMainModelTurns: 1,
+          deterministicSteps: 1,
+          rawSnapshotBytes: 24000,
+          returnedBytes: 1200,
+          distilledTokens: 900,
+          provider: 'none',
+          model: 'none',
+          decisionCalls: 0,
+          decisionInputTokens: 0,
+          estimatedCostUsd: 0,
+          latencyMs: 310,
+        },
+      ],
+      'all',
+      now
+    );
+
+    expect(summary.totalDistilledTokens).toBe(2100);
+    expect(summary.avgReturnedTokens).toBe(250);
+    expect(summary.multiStepAgentHandoffCalls).toBe(1);
+    expect(summary.totalDecisionCalls).toBe(0);
+  });
 });

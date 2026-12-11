@@ -19,6 +19,7 @@ export interface TelemetryEvent {
   model: string;
   decisionCalls: number;
   decisionInputTokens: number;
+  distilledTokens?: number;
   estimatedCostUsd: number;
   latencyMs: number;
 }
@@ -76,6 +77,7 @@ export interface StatsSummary {
   multiStepDeterministicCalls: number;
   multiStepDeterministicRatePct: number;
   multiStepDecisionInputTokens: number;
+  multiStepAgentHandoffCalls: number;
   totalSteps: number;
   savedMainModelTurns: number;
   baselineTurns: number;
@@ -87,8 +89,10 @@ export interface StatsSummary {
   totalSavedBytes: number;
   payloadReductionPct: number;
   estimatedSavedMainTokens: number;
+  avgReturnedTokens: number;
   totalDecisionCalls: number;
   totalDecisionInputTokens: number;
+  totalDistilledTokens: number;
   avgDistillTokens: number;
   distillHealthy: boolean;
   googleTodayRequests: number;
