@@ -504,7 +504,7 @@ export function buildDashboardHtml(options: {
     .console-notice-desc {
       font-size: 12.5px;
       line-height: 1.55;
-      color: var(--ink-soft);
+      color: var(--muted);
     }
     .console-notice .btn {
       flex-shrink: 0;
@@ -530,7 +530,7 @@ export function buildDashboardHtml(options: {
     .about-brand-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
     .about-brand-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .about-update-box { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
-    .update-status-pill { font-size: 12px; font-weight: 550; padding: 4px 10px; border-radius: var(--r-pill); background: var(--inset-bg); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--hairline); }
+    .update-status-pill { font-size: 12px; font-weight: 550; padding: 4px 10px; border-radius: var(--r-pill); background: var(--inset-bg); color: var(--muted); box-shadow: inset 0 0 0 1px var(--hairline); }
     .update-status-pill.is-new { background: var(--accent-soft, rgba(14, 165, 233, 0.12)); color: var(--accent, #0284c7); box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.28); }
     .update-status-pill.is-ok { background: var(--emerald-soft); color: var(--emerald-ink); box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.25); }
     .about-brand-logo { width: 38px; height: 38px; flex-shrink: 0; }
@@ -561,7 +561,7 @@ export function buildDashboardHtml(options: {
     .more-product-card:hover { background: var(--glass-strong); box-shadow: inset 0 0 0 1.5px var(--accent); }
     .more-product-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .more-product-head-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .more-product-logo { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; flex-shrink: 0; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); }
+    .more-product-logo { width: 28px; height: 28px; border-radius: 7px; object-fit: contain; flex-shrink: 0; background: var(--pop-bg); box-shadow: inset 0 0 0 1px var(--hairline); }
     .more-product-logo-fallback { width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--hairline); }
     .more-product-name { font-weight: 650; font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .more-product-tags { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; max-width: 55%; }
@@ -571,7 +571,7 @@ export function buildDashboardHtml(options: {
     .floating-star-wrap { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: inline-flex; align-items: center; }
     .floating-star-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 999px; background: var(--accent); color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; box-shadow: 0 8px 24px rgba(4, 120, 87, 0.28), 0 2px 6px rgba(15, 23, 42, 0.10); transition: transform .18s ease, box-shadow .18s ease, filter .18s ease; }
     .floating-star-btn:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 12px 28px rgba(4, 120, 87, 0.34), 0 3px 8px rgba(15, 23, 42, 0.14); }
-    .floating-star-close { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 999px; border: 1.5px solid var(--card); background: var(--ink); color: var(--card); font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; opacity: 0; transform: scale(0.85); pointer-events: none; transition: opacity .16s ease, transform .16s ease, background .16s ease; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22); }
+    .floating-star-close { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 999px; border: 1.5px solid var(--pop-bg); background: var(--ink); color: var(--pop-bg); font-size: 13px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; opacity: 0; transform: scale(0.85); pointer-events: none; transition: opacity .16s ease, transform .16s ease, background .16s ease; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22); }
     .floating-star-wrap:hover .floating-star-close, .floating-star-wrap:focus-within .floating-star-close { opacity: 1; transform: scale(1); pointer-events: auto; }
     .floating-star-close:hover { background: #ef4444; color: #ffffff; }
     .fb-textarea { width: 100%; min-height: 88px; resize: vertical; padding: 10px 12px; border: 0; border-radius: var(--r-md); font-size: 13px; color: var(--ink); background: var(--chip); font-family: inherit; line-height: 1.5; }
@@ -925,7 +925,7 @@ export function buildDashboardHtml(options: {
     .agent-modal-card {
       width: 100%;
       max-width: 440px;
-      background: var(--surface);
+      background: var(--pop-bg);
       border-radius: 16px;
       padding: 28px 26px 24px;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24), inset 0 0 0 1px var(--hairline);
@@ -944,7 +944,7 @@ export function buildDashboardHtml(options: {
       justify-content: center;
       box-shadow: 0 0 0 6px color-mix(in srgb, var(--emerald-soft) 65%, transparent);
     }
-    .agent-modal-title { margin: 0 0 8px; font-size: 19px; font-weight: 680; letter-spacing: -0.015em; color: var(--text); }
+    .agent-modal-title { margin: 0 0 8px; font-size: 19px; font-weight: 680; letter-spacing: -0.015em; color: var(--ink); }
     .agent-modal-restart {
       margin: 14px 0 16px;
       padding: 12px 14px;
@@ -1205,7 +1205,7 @@ export function buildDashboardHtml(options: {
               </div>
               <div id="ring-payload" style="width:96px;height:96px;flex-shrink:0;"></div>
             </div>
-            <div class="kpi-sub num" id="sub-kpi-payload" style="padding-top:10px;border-top:1px solid var(--border);"></div>
+            <div class="kpi-sub num" id="sub-kpi-payload" style="padding-top:10px;border-top:1px solid var(--line);"></div>
           </div>
         </div>
 
@@ -1247,7 +1247,7 @@ export function buildDashboardHtml(options: {
               </div>
             </div>
 
-            <div style="padding-top:12px;border-top:1px solid var(--border);">
+            <div style="padding-top:12px;border-top:1px solid var(--line);">
               <div class="kpi-head" style="margin-bottom:4px;">
                 <span class="kpi-label" id="lbl-status-title" style="font-weight:600;color:var(--ink);"></span>
                 <span class="kpi-sub num" id="lbl-status-total"></span>
@@ -2076,7 +2076,7 @@ airbrowse stats       # Print terminal savings summary</pre>
         funnelArrowDistill: (pct) => '本地 DOM 蒸馏，过滤 <strong class="funnel-hl-orange">' + pct + '%</strong> 无关节点',
         funnelArrowReturn: (pct) => pct ? ('零输出语义决策 + 精简结果回执，再过滤 <strong class="funnel-hl-orange">' + pct + '%</strong>') : '零输出语义决策 + 精简结果回执',
         funnelArrowBatch: (saved) => '多步批量编排，省下 <strong class="funnel-hl-orange">' + saved + ' 次</strong>主模型往返',
-        funnelArrowDet: (det, pct) => det + ' 步（<strong class="funnel-hl-orange">' + pct + '%</strong>）走零 AI 确定性直通',
+        funnelArrowDet: (det, pct) => '其中 ' + det + ' 次（<strong class="funnel-hl-orange">' + pct + '%</strong>）全程走零 AI 确定性直通',
       },
       en: {
         tabDashboard: 'Dashboard',
@@ -2343,7 +2343,7 @@ airbrowse stats       # Print terminal savings summary</pre>
         funnelArrowDistill: (pct) => 'Local DOM distiller strips <strong class="funnel-hl-orange">' + pct + '%</strong> noise',
         funnelArrowReturn: (pct) => pct ? ('Zero-output selection + compact receipt, cuts <strong class="funnel-hl-orange">' + pct + '%</strong>') : 'Zero-output selection + compact receipt',
         funnelArrowBatch: (saved) => 'Multi-step batching saves <strong class="funnel-hl-orange">' + saved + '</strong> LLM calls',
-        funnelArrowDet: (det, pct) => det + ' steps (<strong class="funnel-hl-orange">' + pct + '%</strong>) run via 0-AI fast-path',
+        funnelArrowDet: (det, pct) => det + ' calls (<strong class="funnel-hl-orange">' + pct + '%</strong>) run via 0-AI fast-path',
       },
     };
 
@@ -3037,27 +3037,29 @@ airbrowse stats       # Print terminal savings summary</pre>
           ) +
         '</div>';
 
-      const baseCallsRaw = s.baselineTurns || s.totalSteps || 0;
+      const baseCallsRaw = s.baselineTurns || 0;
+      const hasMultiData = baseCallsRaw > 0;
       const baseCallsDenom = Math.max(1, baseCallsRaw);
-      const actualCalls = (s.multiStepCalls ?? s.totalCalls) || 0;
-      const aiProviderCalls = (s.byProvider || [])
-        .filter((r) => r.name !== 'deterministic' && r.name !== 'none' && !r.name.startsWith('none/'))
-        .reduce((sum, r) => sum + (r.calls || 0), 0);
-      const pctCalls = hasData ? Math.min(100, (actualCalls / baseCallsDenom) * 100) : 0;
-      const pctAiCalls = hasData ? Math.min(100, (aiProviderCalls / baseCallsDenom) * 100) : 0;
+      const actualCalls = s.multiStepCalls || 0;
+      const aiProviderCalls = Math.min(actualCalls, s.multiStepAiCalls || 0);
+      const detCalls = s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - aiProviderCalls);
+      const detCallPct = s.multiStepDeterministicRatePct ?? (actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0);
+      const multiDecisionTok = s.multiStepDecisionInputTokens ?? s.totalDecisionInputTokens;
+      const pctCalls = hasMultiData ? Math.min(100, (actualCalls / baseCallsDenom) * 100) : 0;
+      const pctAiCalls = hasMultiData ? Math.min(100, (aiProviderCalls / baseCallsDenom) * 100) : 0;
       const unitCall = isZh ? ' 次' : ' calls';
       const barWCalls = Math.max(12, (pctCalls / 100) * MAX_BAR);
-      const barWAi = Math.max(10, (pctAiCalls / 100) * MAX_BAR);
+      const barWAi = Math.min(barWCalls, Math.max(10, (pctAiCalls / 100) * MAX_BAR));
       const row2FitLabelInside = barWCalls >= 30;
 
       document.getElementById('funnel-right-host').innerHTML =
         '<div class="funnel-bars">' +
           renderBarLine(
             'g-deep has-inner align-between',
-            hasData ? MAX_BAR : 24,
+            hasMultiData ? MAX_BAR : 24,
             180,
             '<span class="funnel-in-val num">' + baseCallsRaw + unitCall + '</span><span class="funnel-in-lbl">' + L.turnsCompareBase + '</span>',
-            '<span class="funnel-pct num">' + (hasData ? '100%' : '0%') + '</span>'
+            '<span class="funnel-pct num">' + (hasMultiData ? '100%' : '0%') + '</span>'
           ) +
           renderTaperedArrow('fgrad-r1', colG1, L.funnelArrowBatch(s.savedMainModelTurns)) +
           renderBarLine(
@@ -3070,13 +3072,13 @@ airbrowse stats       # Print terminal savings summary</pre>
             (row2FitLabelInside ? '' : ('<span class="funnel-lbl">' + L.funnelCallsLbl + '</span>')) +
               '<span class="funnel-pct num good">' + pctCalls.toFixed(1) + '%</span>'
           ) +
-          renderTaperedArrow('fgrad-r2', colG2, L.funnelArrowDet(s.deterministicSteps, s.deterministicRatePct.toFixed(1))) +
+          renderTaperedArrow('fgrad-r2', colG2, L.funnelArrowDet(detCalls, detCallPct.toFixed(1))) +
           renderBarLine(
             'g-light has-inner align-left',
             barWAi,
-            62,
+            56,
             '<span class="funnel-in-val num">' + aiProviderCalls + unitCall + '</span>',
-            '<span class="funnel-lbl">' + L.funnelDecLbl + '</span><span class="funnel-pct num good">' + pctAiCalls.toFixed(1) + '%</span><span class="funnel-sub-note num">' + fmtK(s.totalDecisionInputTokens) + ' tok</span>'
+            '<span class="funnel-lbl">' + L.funnelDecLbl + '</span><span class="funnel-pct num good">' + pctAiCalls.toFixed(1) + '%</span><span class="funnel-sub-note num">' + fmtK(multiDecisionTok) + ' tok</span>'
           ) +
         '</div>';
     }
@@ -4457,14 +4459,15 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.fillText('INTERACTION TURNS', fRightX + colInnerW, fTopY + 12);
       ctx.textAlign = 'left';
 
-      const baseCalls = s.baselineTurns || s.totalSteps || 0;
+      const baseCalls = s.baselineTurns || 0;
       const baseDenom = Math.max(1, baseCalls);
-      const actualCalls = (s.multiStepCalls ?? s.totalCalls) || 0;
-      const aiCalls = (s.byProvider || [])
-        .filter((r) => r.name !== 'deterministic' && r.name !== 'none' && !r.name.startsWith('none/'))
-        .reduce((sum, r) => sum + (r.calls || 0), 0);
-      const pctCalls = Math.min(100, (actualCalls / baseDenom) * 100);
-      const pctAi = Math.min(100, (aiCalls / baseDenom) * 100);
+      const actualCalls = s.multiStepCalls || 0;
+      const aiCalls = Math.min(actualCalls, s.multiStepAiCalls || 0);
+      const detCalls = s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - aiCalls);
+      const detCallPct = s.multiStepDeterministicRatePct ?? (actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0);
+      const multiDecisionTok = s.multiStepDecisionInputTokens ?? s.totalDecisionInputTokens;
+      const pctCalls = baseCalls > 0 ? Math.min(100, (actualCalls / baseDenom) * 100) : 0;
+      const pctAi = baseCalls > 0 ? Math.min(100, (aiCalls / baseDenom) * 100) : 0;
       const uCall = isZh ? ' 次' : ' calls';
 
       // R-Bar 1
@@ -4478,7 +4481,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       ctx.textAlign = 'right';
       ctx.fillText(L.turnsCompareBase, fRightX + maxBarPx - 12, lb1Y + 19);
       ctx.textAlign = 'left';
-      drawPill(fRightX + maxBarPx + 10, lb1Y + 4, '100%', C.chipBg, C.chipText, '600 11px ' + fontMono, 22);
+      drawPill(fRightX + maxBarPx + 10, lb1Y + 4, baseCalls > 0 ? '100%' : '0%', C.chipBg, C.chipText, '600 11px ' + fontMono, 22);
 
       // R-Arrow 1
       drawTaperedArrow(fRightX + 2, lb1Y + 35, C.emeraldDeep, isZh ? '多步批量编排，省下 ' : 'Multi-step chaining saves ', s.savedMainModelTurns + (isZh ? ' 次' : ' turns'), isZh ? ' 主模型往返' : '');
@@ -4507,10 +4510,10 @@ airbrowse stats       # Print terminal savings summary</pre>
       }
 
       // R-Arrow 2
-      drawTaperedArrow(fRightX + 2, lb2Y + 35, C.emeraldMid, isZh ? (s.deterministicSteps + ' 步 (') : (s.deterministicSteps + ' steps ('), s.deterministicRatePct.toFixed(1) + '%', isZh ? ') 走零 AI 确定性直通' : ') 0-AI deterministic fast-path');
+      drawTaperedArrow(fRightX + 2, lb2Y + 35, C.emeraldMid, isZh ? ('其中 ' + detCalls + ' 次 (') : (detCalls + ' calls ('), detCallPct.toFixed(1) + '%', isZh ? ') 全程走零 AI 确定性直通' : ') 0-AI deterministic fast-path');
 
       // R-Bar 3
-      const rb3W = Math.max(76, (pctAi / 100) * maxBarPx);
+      const rb3W = Math.min(rb2W, Math.max(60, (pctAi / 100) * maxBarPx));
       roundRectPath(ctx, fRightX, lb3Y, rb3W, 30, 8);
       ctx.fillStyle = C.emeraldSoftBg;
       ctx.fill();
@@ -4529,7 +4532,7 @@ airbrowse stats       # Print terminal savings summary</pre>
       const aiPW = drawPill(rm3X, lb3Y + 4, pctAi.toFixed(1) + '%', C.greenPillBg, C.greenPillText, '600 11px ' + fontMono, 22);
       ctx.fillStyle = C.subtle;
       ctx.font = '11.5px ' + fontMono;
-      ctx.fillText(fmtK(s.totalDecisionInputTokens) + ' tok', rm3X + aiPW + 8, lb3Y + 19);
+      ctx.fillText(fmtK(multiDecisionTok) + ' tok', rm3X + aiPW + 8, lb3Y + 19);
 
       // ===== ROW 3: 15-DAY PAYLOAD/CALLS TREND (LEFT) + PAYLOAD RING (RIGHT) =====
       const row3Y = row2Y + row2H + GAP;

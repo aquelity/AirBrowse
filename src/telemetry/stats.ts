@@ -229,6 +229,16 @@ export function aggregateStats(
     (event) => event.tool === 'browser_run_steps' || event.savedMainModelTurns > 0
   );
   const multiStepCalls = multiStepEvents.length;
+  const multiStepAiCalls = multiStepEvents.filter((event) => event.decisionCalls > 0).length;
+  const multiStepDeterministicCalls = Math.max(0, multiStepCalls - multiStepAiCalls);
+  const multiStepDeterministicRatePct =
+    multiStepCalls > 0
+      ? Number(((multiStepDeterministicCalls / multiStepCalls) * 100).toFixed(1))
+      : 0;
+  const multiStepDecisionInputTokens = multiStepEvents.reduce(
+    (sum, event) => sum + Math.max(0, event.decisionInputTokens),
+    0
+  );
   const baselineTurns = multiStepCalls + savedMainModelTurns;
   const turnsReductionPct =
     baselineTurns > 0 ? Number(((savedMainModelTurns / baselineTurns) * 100).toFixed(1)) : 0;
@@ -246,6 +256,10 @@ export function aggregateStats(
     window,
     totalCalls,
     multiStepCalls,
+    multiStepAiCalls,
+    multiStepDeterministicCalls,
+    multiStepDeterministicRatePct,
+    multiStepDecisionInputTokens,
     totalSteps,
     savedMainModelTurns,
     baselineTurns,

@@ -71,6 +71,10 @@ export interface StatsSummary {
   window: MetricWindow;
   totalCalls: number;
   multiStepCalls: number;
+  multiStepAiCalls: number;
+  multiStepDeterministicCalls: number;
+  multiStepDeterministicRatePct: number;
+  multiStepDecisionInputTokens: number;
   totalSteps: number;
   savedMainModelTurns: number;
   baselineTurns: number;

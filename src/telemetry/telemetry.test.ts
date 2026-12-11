@@ -153,6 +153,9 @@ describe('telemetry and i18n modules', () => {
     const summary15d = aggregateStats(events, '15d', now);
     expect(summary15d.totalCalls).toBe(2);
     expect(summary15d.multiStepCalls).toBe(1);
+    expect(summary15d.multiStepAiCalls).toBe(1);
+    expect(summary15d.multiStepDeterministicCalls).toBe(0);
+    expect(summary15d.multiStepDecisionInputTokens).toBe(1800);
     expect(summary15d.baselineTurns).toBe(4);
     expect(summary15d.turnsReductionPct).toBe(75);
     expect(summary15d.statusBuckets).toEqual({
@@ -165,6 +168,9 @@ describe('telemetry and i18n modules', () => {
     const summary30d = aggregateStats(events, '30d', now);
     expect(summary30d.totalCalls).toBe(3);
     expect(summary30d.multiStepCalls).toBe(2);
+    expect(summary30d.multiStepAiCalls).toBe(2);
+    expect(summary30d.multiStepDeterministicCalls).toBe(0);
+    expect(summary30d.multiStepDecisionInputTokens).toBe(3300);
     expect(summary30d.baselineTurns).toBe(6);
     expect(summary30d.turnsReductionPct).toBe(66.7);
     expect(summary30d.statusBuckets).toEqual({
