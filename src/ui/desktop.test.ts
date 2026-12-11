@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { installDesktopShortcut } from './desktop.js';
+import { installDesktopShortcut, normalizeStableCliEntry } from './desktop.js';
 
 const tempDirs: string[] = [];
 
@@ -22,6 +22,29 @@ afterEach(() => {
 });
 
 describe('desktop shortcut generator', () => {
+  it('normalizes versioned pnpm store paths to stable symlinked node_modules paths', () => {
+    expect(
+      normalizeStableCliEntry(
+        'D:\\Devenv\\pnpm-global\\global\\5\\node_modules\\.pnpm\\@aquelity+airbrowse@0.1.4\\node_modules\\@aquelity\\airbrowse\\dist\\index.js'
+      )
+    ).toBe('D:\\Devenv\\pnpm-global\\global\\5\\node_modules\\@aquelity\\airbrowse\\dist\\index.js');
+
+    expect(
+      normalizeStableCliEntry(
+        'C:\\Users\\wwwed\\AppData\\Local\\pnpm\\global\\5\\.pnpm\\@aquelity+airbrowse@0.1.4\\node_modules\\@aquelity\\airbrowse\\dist\\index.js'
+      )
+    ).toBe('C:\\Users\\wwwed\\AppData\\Local\\pnpm\\global\\5\\node_modules\\@aquelity\\airbrowse\\dist\\index.js');
+
+    expect(
+      normalizeStableCliEntry(
+        '/Users/dev/Library/pnpm/global/5/node_modules/.pnpm/@aquelity+airbrowse@0.1.4/node_modules/@aquelity/airbrowse/dist/index.js'
+      )
+    ).toBe('/Users/dev/Library/pnpm/global/5/node_modules/@aquelity/airbrowse/dist/index.js');
+
+    expect(
+      normalizeStableCliEntry('/usr/local/lib/node_modules/@aquelity/airbrowse/dist/index.js')
+    ).toBe('/usr/local/lib/node_modules/@aquelity/airbrowse/dist/index.js');
+  });
   it('creates macOS .app bundle with Info.plist and executable launcher', () => {
     const desktopDir = createTempDir();
     const res = installDesktopShortcut({

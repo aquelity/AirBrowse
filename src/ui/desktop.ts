@@ -81,10 +81,22 @@ export function openInAppWindow(url: string): boolean {
   }
 }
 
+export function normalizeStableCliEntry(cliEntryPath: string): string {
+  return cliEntryPath.replace(
+    /([\\/])(?:node_modules[\\/])?\.pnpm[\\/][^\\/]+[\\/]node_modules[\\/]/i,
+    '$1node_modules$1'
+  );
+}
+
 function resolveDefaultCliEntry(): string {
   const thisFile = fileURLToPath(import.meta.url);
   // dist/ui/desktop.js -> dist/index.js
-  return path.resolve(path.dirname(thisFile), '..', 'index.js');
+  const resolved = path.resolve(path.dirname(thisFile), '..', 'index.js');
+  const stable = normalizeStableCliEntry(resolved);
+  if (stable !== resolved && fs.existsSync(stable)) {
+    return stable;
+  }
+  return resolved;
 }
 
 function resolvePackageAsset(...segments: string[]): string | null {
