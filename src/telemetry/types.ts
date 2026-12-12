@@ -62,6 +62,21 @@ export interface RecentDistillPoint {
   model: string;
 }
 
+export interface RecentTraceItem {
+  ts: string;
+  tool: ToolMetricName;
+  domain: string;
+  status: string;
+  stepsExecuted: number;
+  deterministicSteps: number;
+  decisionCalls: number;
+  provider: string;
+  model: string;
+  savedBytes: number;
+  reductionPct: number;
+  latencyMs: number;
+}
+
 export interface StatusBuckets {
   completed: number;
   earlyStop: number;

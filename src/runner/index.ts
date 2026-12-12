@@ -681,10 +681,17 @@ export class SmartBrowseRunner {
     const start = Date.now();
     const { result, currentUrl } = await this.sessions.runExclusive(pageId, async (page, state) => {
       const beforeUrl = page.url();
+      const beforeDiagSeq = state.nextDiagSeq;
       const stepRes = await this.runStepOnPage(config, page, state.observationVersion, step);
       state.observationVersion += 1;
-      if (stepRes.status === 'completed' && !step.dryRun) {
-        stepRes.pageFeedback = await capturePageFeedback(page, beforeUrl);
+      if (!step.dryRun) {
+        if (stepRes.status === 'completed') {
+          stepRes.pageFeedback = await capturePageFeedback(page, beforeUrl);
+        }
+        const diagnostics = this.sessions.collectDiagnostics(state, { sinceSeq: beforeDiagSeq, maxItems: 5 });
+        if (diagnostics) stepRes.diagnostics = diagnostics;
+        const downloads = await this.sessions.collectDownloads(state, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
+        if (downloads) stepRes.downloads = downloads;
       }
       return { result: stepRes, currentUrl: page.url() };
     });
@@ -764,8 +771,11 @@ export class SmartBrowseRunner {
     let alternatives: StepAlternative[] | undefined;
 
     let pageFeedback: string[] | undefined;
+    let diagnostics: RunStepsResult['diagnostics'];
+    let downloads: RunStepsResult['downloads'];
     const currentUrl = await this.sessions.runExclusive(options.pageId, async (page, state) => {
       const beforeUrl = page.url();
+      const beforeDiagSeq = state.nextDiagSeq;
       const stepsToRun = options.steps.slice(0, maxSteps);
       for (let i = 0; i < stepsToRun.length; i += 1) {
         if (Date.now() - start > overallTimeoutMs) {
@@ -833,6 +843,8 @@ export class SmartBrowseRunner {
       }
 
       pageFeedback = await capturePageFeedback(page, beforeUrl);
+      diagnostics = this.sessions.collectDiagnostics(state, { sinceSeq: beforeDiagSeq, maxItems: 6 });
+      downloads = await this.sessions.collectDownloads(state, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
       return page.url();
     });
 
@@ -851,6 +863,8 @@ export class SmartBrowseRunner {
       stopReason,
       alternatives,
       ...(pageFeedback ? { pageFeedback } : {}),
+      ...(diagnostics ? { diagnostics } : {}),
+      ...(downloads ? { downloads } : {}),
       metrics: {
         stepsExecuted,
         savedMainModelTurns,
@@ -932,7 +946,24 @@ export class SmartBrowseRunner {
           maxDistillTokens: config.tuning.maxDistillTokens,
           observationVersion: state.observationVersion,
         });
-        rawText = distilled.stateText;
+        const diagParts: string[] = [distilled.stateText];
+        const diag = this.sessions.collectDiagnostics(state, { maxItems: 10 });
+        if (diag?.failedRequests && diag.failedRequests.length > 0) {
+          diagParts.push('\n=== FAILED NETWORK REQUESTS ===\n' + diag.failedRequests.map((r) => `- ${r}`).join('\n'));
+        }
+        if (diag?.consoleErrors && diag.consoleErrors.length > 0) {
+          diagParts.push('\n=== CONSOLE ERRORS ===\n' + diag.consoleErrors.map((e) => `- ${e}`).join('\n'));
+        }
+        const recentDownloads = await this.sessions.collectDownloads(state, { waitMs: 500, maxItems: 5 });
+        if (recentDownloads && recentDownloads.length > 0) {
+          diagParts.push(
+            '\n=== RECENT DOWNLOADS ===\n' +
+              recentDownloads
+                .map((d) => `- ${d.filename} (${d.status}${d.savedPath ? `, ${d.savedPath}` : ''}${d.bytes !== undefined ? `, ${d.bytes} B` : ''})`)
+                .join('\n')
+          );
+        }
+        rawText = diagParts.join('\n');
         rawSnapshotBytes = distilled.rawSnapshotBytes;
       } else if (options.mode === 'form') {
         const extracted = (await page.evaluate(

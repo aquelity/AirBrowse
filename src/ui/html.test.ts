@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildDashboardHtml } from './html.js';
+import { classifyConnectionError } from './server.js';
 
 describe('dashboard HTML regression guards', () => {
   const html = buildDashboardHtml({
@@ -59,5 +60,37 @@ describe('dashboard HTML regression guards', () => {
     expect(scriptMatch).not.toBeNull();
     // Parse inline JS to ensure zero syntax errors after template edits
     expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it('includes v0.3.0 deterministic provider label mapping and Recent Execution Trace view', () => {
+    expect(html).toContain("providerDeterministic: '确定性直通（零 AI）'");
+    expect(html).toContain("providerDeterministic: 'Deterministic (0-AI)'");
+    expect(html).toContain('id="card-recent-traces"');
+    expect(html).toContain('id="trace-filter-control"');
+    expect(html).toContain('id="trace-tbody"');
+    expect(html).toContain('function renderRecentTraces(');
+  });
+
+  it('includes AB-09 connection attribution, AB-11 tooltips & cost anchor, and <=960px topbar fix', () => {
+    expect(html).toContain('id="test-conn-hint"');
+    expect(html).toContain('testErrMap:');
+    expect(html).toContain('id="hero-cost-anchor"');
+    expect(html).toContain('id="tip-kpi-tokens"');
+    expect(html).toContain('id="tip-kpi-turns"');
+    expect(html).toContain('id="tip-kpi-distill"');
+    expect(html).toContain('id="tip-kpi-cost"');
+    expect(html).toContain('id="tip-kpi-payload"');
+    expect(html).toContain('id="tip-status-title"');
+    expect(html).toContain('@media (max-width: 960px)');
+  });
+
+  it('classifies connection test errors into actionable categories', () => {
+    expect(classifyConnectionError(new Error('PROVIDER_NOT_CONFIGURED')).errorCode).toBe('missing_key');
+    expect(classifyConnectionError(new Error('User location is not supported for the API use')).errorCode).toBe('network_or_proxy');
+    expect(classifyConnectionError(new Error('fetch failed: ECONNREFUSED')).errorCode).toBe('network_or_proxy');
+    expect(classifyConnectionError(new Error('HTTP 429 RESOURCE_EXHAUSTED')).errorCode).toBe('quota_exceeded');
+    expect(classifyConnectionError(new Error('HTTP 401 Unauthorized')).errorCode).toBe('invalid_key');
+    expect(classifyConnectionError(new Error('HTTP 404 model not found')).errorCode).toBe('model_or_endpoint');
+    expect(classifyConnectionError(new Error('unexpected glitch')).errorCode).toBe('unknown');
   });
 });

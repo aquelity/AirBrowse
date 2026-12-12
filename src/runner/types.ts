@@ -72,6 +72,19 @@ export interface ExecutionMetrics {
   latencyMs: number;
 }
 
+export interface PageDiagnosticsReceipt {
+  consoleErrors?: string[];
+  failedRequests?: string[];
+}
+
+export interface DownloadReceiptSummary {
+  filename: string;
+  savedPath?: string;
+  status: 'pending' | 'completed' | 'failed';
+  bytes?: number;
+  error?: string;
+}
+
 export interface SingleStepResult {
   status: StepStatus;
   action: ActionKind;
@@ -82,6 +95,8 @@ export interface SingleStepResult {
   reason?: string;
   alternatives?: StepAlternative[];
   pageFeedback?: string[];
+  diagnostics?: PageDiagnosticsReceipt;
+  downloads?: DownloadReceiptSummary[];
   decisionCalls: number;
   decisionInputTokens: number;
   distilledTokens?: number;
@@ -102,5 +117,7 @@ export interface RunStepsResult {
   stopReason?: string;
   alternatives?: StepAlternative[];
   pageFeedback?: string[];
+  diagnostics?: PageDiagnosticsReceipt;
+  downloads?: DownloadReceiptSummary[];
   metrics: ExecutionMetrics;
 }

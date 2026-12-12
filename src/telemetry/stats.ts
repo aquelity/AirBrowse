@@ -5,6 +5,7 @@ import type {
   DailyTrendPoint,
   MetricWindow,
   RecentDistillPoint,
+  RecentTraceItem,
   StatsSummary,
   StatusBuckets,
   TelemetryEvent,
@@ -164,6 +165,38 @@ export function buildRecentDistillSeries(
     provider: e.provider,
     model: e.model,
   }));
+}
+
+export function buildRecentTraces(
+  allEvents: TelemetryEvent[],
+  window: MetricWindow = 'all',
+  limit = 30,
+  now: Date = new Date()
+): RecentTraceItem[] {
+  const filtered = filterByWindow(allEvents, window, now);
+  return filtered
+    .slice(-limit)
+    .reverse()
+    .map((e) => {
+      const rawBytes = Math.max(0, e.rawSnapshotBytes);
+      const returnedBytes = Math.max(0, e.returnedBytes);
+      const savedBytes = Math.max(0, rawBytes - returnedBytes);
+      const reductionPct = rawBytes > 0 ? Number(((savedBytes / rawBytes) * 100).toFixed(1)) : 0;
+      return {
+        ts: e.ts,
+        tool: e.tool,
+        domain: e.domain ?? '(local/hidden)',
+        status: e.status,
+        stepsExecuted: Math.max(0, e.stepsExecuted),
+        deterministicSteps: Math.max(0, e.deterministicSteps),
+        decisionCalls: Math.max(0, e.decisionCalls),
+        provider: e.provider,
+        model: e.model,
+        savedBytes,
+        reductionPct,
+        latencyMs: Math.max(0, e.latencyMs),
+      };
+    });
 }
 
 export function aggregateStats(
@@ -394,8 +427,13 @@ export function renderStatsTerminal(summary: StatsSummary, lang: ResolvedLang): 
     avgTime: t.colAvgTime,
   };
 
+  const deterministicLabel = lang === 'zh-CN' ? '确定性直通（零 AI）' : 'Deterministic (0-AI)';
+  const providerRows = summary.byProvider.map((row) =>
+    row.name === 'deterministic' ? { ...row, name: deterministicLabel } : row
+  );
+
   lines.push(...formatTable(t.byTool, summary.byTool, headers));
-  lines.push(...formatTable(t.byProvider, summary.byProvider, headers));
+  lines.push(...formatTable(t.byProvider, providerRows, headers));
   lines.push(...formatTable(t.byDomain, summary.byDomain, headers));
 
   return lines.join('\n');

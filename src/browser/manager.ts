@@ -30,11 +30,69 @@ export interface ManagedPageInfo {
   active: boolean;
 }
 
+export interface ConsoleErrorEntry {
+  seq: number;
+  text: string;
+}
+
+export interface FailedRequestEntry {
+  seq: number;
+  method: string;
+  url: string;
+  status?: number;
+  errorText?: string;
+}
+
+export interface DownloadReceipt {
+  seq: number;
+  filename: string;
+  savedPath?: string;
+  status: 'pending' | 'completed' | 'failed';
+  bytes?: number;
+  error?: string;
+}
+
+export interface PageDiagnosticsSummary {
+  consoleErrors?: string[];
+  failedRequests?: string[];
+}
+
 interface PageState {
   pageId: string;
   page: Page;
   observationVersion: number;
   lock: Promise<void>;
+  nextDiagSeq: number;
+  consoleErrors: ConsoleErrorEntry[];
+  failedRequests: FailedRequestEntry[];
+  downloads: DownloadReceipt[];
+  pendingDownloads: Set<Promise<void>>;
+}
+
+const MAX_DIAG_BUFFER = 20;
+const MAX_DOWNLOAD_BUFFER = 10;
+
+function sanitizeDiagnosticUrl(rawUrl: string): string {
+  const stripped = rawUrl.split(/[?#]/)[0] ?? rawUrl;
+  return stripped.length > 140 ? `${stripped.slice(0, 137)}...` : stripped;
+}
+
+function reserveDownloadSavePath(homeDir: string, suggestedFilename: string): string {
+  const dir = path.join(homeDir, 'downloads');
+  fs.mkdirSync(dir, { recursive: true });
+  const base = path.basename(suggestedFilename || 'download.bin').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') || 'download.bin';
+  const ext = path.extname(base);
+  const stem = ext ? base.slice(0, -ext.length) : base;
+  for (let counter = 1; counter <= 200; counter += 1) {
+    const candidate = path.join(dir, counter === 1 ? base : `${stem}-${counter}${ext}`);
+    try {
+      fs.closeSync(fs.openSync(candidate, 'wx'));
+      return candidate;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error('No available filename for this download');
 }
 
 function findExistingPath(candidates: string[]): string | undefined {
@@ -235,7 +293,8 @@ export class BrowserSessionManager {
     debugPort: number,
     detected: DetectedBrowser,
     headless: boolean,
-    targetKey: string
+    targetKey: string,
+    homeDir: string
   ): Promise<BrowserContext | null> {
     const args = [
       `--user-data-dir=${profileDir}`,
@@ -310,7 +369,7 @@ export class BrowserSessionManager {
       });
       for (const page of existingContext.pages()) {
         if (!page.isClosed()) {
-          this.registerPage(page);
+          this.registerPage(page, homeDir);
         }
       }
       return existingContext;
@@ -420,7 +479,7 @@ export class BrowserSessionManager {
       });
       for (const page of existingContext.pages()) {
         if (!page.isClosed()) {
-          this.registerPage(page);
+          this.registerPage(page, config.homeDir);
         }
       }
       return existingContext;
@@ -464,7 +523,8 @@ export class BrowserSessionManager {
           debugPort,
           detected,
           config.browser.headless,
-          targetKey
+          targetKey,
+          config.homeDir
         );
         if (detachedCtx) {
           return detachedCtx;
@@ -573,13 +633,13 @@ export class BrowserSessionManager {
 
     for (const page of context.pages()) {
       if (!page.isClosed()) {
-        this.registerPage(page);
+        this.registerPage(page, config.homeDir);
       }
     }
     return context;
   }
 
-  private registerPage(page: Page): PageState {
+  private registerPage(page: Page, homeDir: string): PageState {
     for (const state of this.pages.values()) {
       if (state.page === page) {
         return state;
@@ -592,11 +652,97 @@ export class BrowserSessionManager {
       page,
       observationVersion: 1,
       lock: Promise.resolve(),
+      nextDiagSeq: 0,
+      consoleErrors: [],
+      failedRequests: [],
+      downloads: [],
+      pendingDownloads: new Set(),
     };
     this.pages.set(pageId, state);
     if (!this.activePageId) {
       this.activePageId = pageId;
     }
+
+    const pushConsoleError = (rawText: string) => {
+      const cleaned = rawText.replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (!cleaned) return;
+      state.nextDiagSeq += 1;
+      state.consoleErrors.push({ seq: state.nextDiagSeq, text: cleaned });
+      if (state.consoleErrors.length > MAX_DIAG_BUFFER) {
+        state.consoleErrors.shift();
+      }
+    };
+
+    const pushFailedRequest = (entry: Omit<FailedRequestEntry, 'seq'>) => {
+      state.nextDiagSeq += 1;
+      state.failedRequests.push({ seq: state.nextDiagSeq, ...entry });
+      if (state.failedRequests.length > MAX_DIAG_BUFFER) {
+        state.failedRequests.shift();
+      }
+    };
+
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        pushConsoleError(msg.text());
+      }
+    });
+    page.on('pageerror', (err) => {
+      pushConsoleError(`Uncaught: ${err instanceof Error ? err.message : String(err)}`);
+    });
+    page.on('response', (res) => {
+      const status = res.status();
+      if (status >= 400) {
+        const req = res.request();
+        pushFailedRequest({
+          method: req.method(),
+          url: sanitizeDiagnosticUrl(res.url()),
+          status,
+        });
+      }
+    });
+    page.on('requestfailed', (req) => {
+      const errorText = req.failure()?.errorText ?? 'request_failed';
+      if (/ERR_ABORTED/i.test(errorText)) return;
+      pushFailedRequest({
+        method: req.method(),
+        url: sanitizeDiagnosticUrl(req.url()),
+        errorText: errorText.slice(0, 80),
+      });
+    });
+    page.on('download', (download) => {
+      state.nextDiagSeq += 1;
+      const receipt: DownloadReceipt = {
+        seq: state.nextDiagSeq,
+        filename: download.suggestedFilename() || 'download.bin',
+        status: 'pending',
+      };
+      state.downloads.push(receipt);
+      if (state.downloads.length > MAX_DOWNLOAD_BUFFER) {
+        state.downloads.shift();
+      }
+      const task = (async () => {
+        let dest: string | undefined;
+        try {
+          dest = reserveDownloadSavePath(homeDir, receipt.filename);
+          await download.saveAs(dest);
+          receipt.savedPath = dest;
+          receipt.status = 'completed';
+          try {
+            receipt.bytes = fs.statSync(dest).size;
+          } catch {
+            // Ignore stat error
+          }
+        } catch (err) {
+          if (dest) {
+            await fs.promises.unlink(dest).catch(() => {});
+          }
+          receipt.status = 'failed';
+          receipt.error = err instanceof Error ? err.message.slice(0, 140) : String(err).slice(0, 140);
+        }
+      })();
+      state.pendingDownloads.add(task);
+      void task.finally(() => state.pendingDownloads.delete(task));
+    });
 
     page.on('framenavigated', (frame) => {
       if (frame === page.mainFrame()) {
@@ -611,6 +757,53 @@ export class BrowserSessionManager {
     });
 
     return state;
+  }
+
+  collectDiagnostics(
+    state: PageState,
+    options?: { sinceSeq?: number; maxItems?: number }
+  ): PageDiagnosticsSummary | undefined {
+    const sinceSeq = options?.sinceSeq ?? 0;
+    const maxItems = options?.maxItems ?? 5;
+    const consoleErrors = state.consoleErrors
+      .filter((e) => e.seq > sinceSeq)
+      .slice(-maxItems)
+      .map((e) => e.text);
+    const failedRequests = state.failedRequests
+      .filter((r) => r.seq > sinceSeq)
+      .slice(-maxItems)
+      .map((r) =>
+        r.status
+          ? `${r.method} ${r.url} -> ${r.status}`
+          : `${r.method} ${r.url} (${r.errorText ?? 'failed'})`
+      );
+    if (consoleErrors.length === 0 && failedRequests.length === 0) {
+      return undefined;
+    }
+    return {
+      ...(consoleErrors.length > 0 ? { consoleErrors } : {}),
+      ...(failedRequests.length > 0 ? { failedRequests } : {}),
+    };
+  }
+
+  async collectDownloads(
+    state: PageState,
+    options?: { sinceSeq?: number; waitMs?: number; maxItems?: number }
+  ): Promise<Array<Omit<DownloadReceipt, 'seq'>> | undefined> {
+    const sinceSeq = options?.sinceSeq ?? 0;
+    const maxItems = options?.maxItems ?? 5;
+    if (state.pendingDownloads.size > 0) {
+      const waitMs = options?.waitMs ?? 3000;
+      await Promise.race([
+        Promise.allSettled(Array.from(state.pendingDownloads)),
+        new Promise((resolve) => setTimeout(resolve, waitMs)),
+      ]);
+    }
+    const matched = state.downloads
+      .filter((d) => d.seq > sinceSeq)
+      .slice(-maxItems)
+      .map(({ seq: _seq, ...rest }) => rest);
+    return matched.length > 0 ? matched : undefined;
   }
 
   async openPage(
@@ -651,7 +844,7 @@ export class BrowserSessionManager {
           this.ownedPages.add(page);
           page.on('close', () => this.ownedPages.delete(page));
         }
-        state = this.registerPage(page);
+        state = this.registerPage(page, config.homeDir);
       }
       return state;
     };

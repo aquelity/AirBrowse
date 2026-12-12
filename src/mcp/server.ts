@@ -1,9 +1,25 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { BrowserSessionManager } from '../browser/manager.js';
 import { loadConfig } from '../config/index.js';
 import { SmartBrowseRunner } from '../runner/index.js';
+
+function readPackageVersion(): string {
+  try {
+    const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf-8')) as {
+      version?: string;
+    };
+    if (pkg.version) return pkg.version;
+  } catch {
+    // Fallback when package.json cannot be read
+  }
+  return '0.2.0';
+}
 
 const actionEnum = z.enum(['click', 'fill', 'select', 'check', 'press', 'scroll', 'upload', 'wait']);
 
@@ -67,7 +83,7 @@ function formatJsonResult(payload: unknown) {
 export function createSmartBrowseMcpServer() {
   const server = new McpServer({
     name: 'airbrowse',
-    version: '0.1.0',
+    version: readPackageVersion(),
   });
 
   const sessions = new BrowserSessionManager();

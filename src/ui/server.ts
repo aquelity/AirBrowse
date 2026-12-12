@@ -12,7 +12,12 @@ import {
   type ResolvedLang,
 } from '../config/index.js';
 import { createDecisionProvider, NONE_OPTION_ID } from '../decision/index.js';
-import { aggregateStats, buildDailySeries, buildRecentDistillSeries } from '../telemetry/stats.js';
+import {
+  aggregateStats,
+  buildDailySeries,
+  buildRecentDistillSeries,
+  buildRecentTraces,
+} from '../telemetry/stats.js';
 import {
   exportTelemetryJsonl,
   importTelemetryEvents,
@@ -51,6 +56,101 @@ async function readJsonBody(req: http.IncomingMessage, maxBytes = 128 * 1024): P
   const text = Buffer.concat(chunks).toString('utf-8').trim();
   if (!text) return {};
   return JSON.parse(text) as Record<string, unknown>;
+}
+
+export type ConnectionErrorCode =
+  | 'missing_key'
+  | 'invalid_key'
+  | 'quota_exceeded'
+  | 'network_or_proxy'
+  | 'model_or_endpoint'
+  | 'unknown';
+
+export function classifyConnectionError(err: unknown): {
+  errorCode: ConnectionErrorCode;
+  message: string;
+} {
+  const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : undefined;
+  const causeObj =
+    errObj?.cause && typeof errObj.cause === 'object'
+      ? (errObj.cause as Record<string, unknown>)
+      : undefined;
+  const message = err instanceof Error ? err.message : String(err ?? 'Unknown error');
+  const combined = [
+    message,
+    typeof errObj?.code === 'string' ? errObj.code : '',
+    typeof causeObj?.code === 'string' ? causeObj.code : '',
+    typeof causeObj?.message === 'string' ? causeObj.message : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  if (
+    combined.includes('provider_not_configured') ||
+    combined.includes('missing api key') ||
+    combined.includes('api key is required') ||
+    combined.includes('explicit apikey is required') ||
+    combined.includes('not configured')
+  ) {
+    return { errorCode: 'missing_key', message };
+  }
+
+  if (
+    combined.includes('user location is not supported') ||
+    combined.includes('not available in your country') ||
+    combined.includes('unsupported region') ||
+    combined.includes('fetch failed') ||
+    combined.includes('econnrefused') ||
+    combined.includes('etimedout') ||
+    combined.includes('enotfound') ||
+    combined.includes('econnreset') ||
+    combined.includes('ehostunreach') ||
+    combined.includes('enetunreach') ||
+    combined.includes('socket hang up') ||
+    combined.includes('aborterror') ||
+    combined.includes('timed out') ||
+    combined.includes('timeout') ||
+    combined.includes('proxy') ||
+    combined.includes('unable to connect')
+  ) {
+    return { errorCode: 'network_or_proxy', message };
+  }
+
+  if (
+    /\b429\b/.test(combined) ||
+    combined.includes('resource_exhausted') ||
+    combined.includes('rate limit') ||
+    combined.includes('too many requests') ||
+    combined.includes('quota')
+  ) {
+    return { errorCode: 'quota_exceeded', message };
+  }
+
+  if (
+    /\b401\b/.test(combined) ||
+    /\b403\b/.test(combined) ||
+    combined.includes('api_key_invalid') ||
+    combined.includes('api key not valid') ||
+    combined.includes('invalid api key') ||
+    combined.includes('permission_denied') ||
+    combined.includes('unauthorized') ||
+    combined.includes('forbidden')
+  ) {
+    return { errorCode: 'invalid_key', message };
+  }
+
+  if (
+    /\b404\b/.test(combined) ||
+    combined.includes('not found') ||
+    combined.includes('unknown model') ||
+    combined.includes('model_not_found') ||
+    combined.includes('invalid url')
+  ) {
+    return { errorCode: 'model_or_endpoint', message };
+  }
+
+  return { errorCode: 'unknown', message };
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
@@ -238,6 +338,7 @@ export async function startUiServer(options: {
           const summary = aggregateStats(events, window);
           const dailySeries = buildDailySeries(events, trendDays);
           const recentDistill = buildRecentDistillSeries(events, window, 20);
+          const recentTraces = buildRecentTraces(events, window, 30);
           const detected = detectLocalBrowser(config.browser.channel);
           const envSummary = {
             ...sanitizeConfigForDisplay(config),
@@ -245,7 +346,7 @@ export async function startUiServer(options: {
               ? `${detected.channel === 'msedge' ? 'Microsoft Edge' : 'Google Chrome'} (${config.browser.headless ? 'Headless' : 'Headed'})`
               : 'Not detected',
           };
-          sendJson(res, 200, { summary, dailySeries, recentDistill, env: envSummary });
+          sendJson(res, 200, { summary, dailySeries, recentDistill, recentTraces, env: envSummary });
           return;
         }
 
@@ -321,7 +422,11 @@ export async function startUiServer(options: {
             const normReq = reqBaseUrl.replace(/\/+$/, '');
             const normSaved = (saved.baseUrl ?? '').replace(/\/+$/, '');
             if (normReq !== normSaved) {
-              sendJson(res, 400, { error: 'Explicit apiKey is required when testing a custom baseUrl' });
+              sendJson(res, 400, {
+                ok: false,
+                errorCode: 'missing_key',
+                error: 'Explicit apiKey is required when testing a custom baseUrl',
+              });
               return;
             }
           }
@@ -335,23 +440,32 @@ export async function startUiServer(options: {
                 : { jevApiKey: rawKey }
               : undefined,
           };
-          const config = loadConfig({ overrides });
-          const provider = createDecisionProvider(config);
-          const result = await provider.choose({
-            stateText: '[e1] button "Save"\n[e2] button "Cancel"',
-            question: 'Select the Save button.',
-            options: [
-              { id: 'e1', description: 'button "Save"' },
-              { id: 'e2', description: 'button "Cancel"' },
-              { id: NONE_OPTION_ID, description: 'None' },
-            ],
-            timeoutMs: config.tuning.decisionTimeoutMs,
-          });
-          sendJson(res, 200, {
-            ok: true,
-            latencyMs: result.latencyMs,
-            inputTokens: result.inputTokens,
-          });
+          try {
+            const config = loadConfig({ overrides });
+            const provider = createDecisionProvider(config);
+            const result = await provider.choose({
+              stateText: '[e1] button "Save"\n[e2] button "Cancel"',
+              question: 'Select the Save button.',
+              options: [
+                { id: 'e1', description: 'button "Save"' },
+                { id: 'e2', description: 'button "Cancel"' },
+                { id: NONE_OPTION_ID, description: 'None' },
+              ],
+              timeoutMs: config.tuning.decisionTimeoutMs,
+            });
+            sendJson(res, 200, {
+              ok: true,
+              latencyMs: result.latencyMs,
+              inputTokens: result.inputTokens,
+            });
+          } catch (err) {
+            const classified = classifyConnectionError(err);
+            sendJson(res, 502, {
+              ok: false,
+              errorCode: classified.errorCode,
+              error: classified.message,
+            });
+          }
           return;
         }
 

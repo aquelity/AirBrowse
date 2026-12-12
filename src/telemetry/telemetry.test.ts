@@ -7,6 +7,7 @@ import {
   aggregateStats,
   buildDailySeries,
   buildRecentDistillSeries,
+  buildRecentTraces,
   renderStatsTerminal,
 } from './stats.js';
 import {
@@ -317,5 +318,58 @@ describe('telemetry and i18n modules', () => {
     expect(summary.avgReturnedTokens).toBe(250);
     expect(summary.multiStepAgentHandoffCalls).toBe(1);
     expect(summary.totalDecisionCalls).toBe(0);
+  });
+
+  it('builds sanitized recent traces newest-first and formats deterministic provider labels', () => {
+    const now = new Date('2026-12-12T10:00:00Z');
+    const events = [
+      {
+        ts: '2026-12-12T08:00:00Z',
+        tool: 'browser_read' as const,
+        status: 'completed',
+        stepsExecuted: 1,
+        savedMainModelTurns: 0,
+        deterministicSteps: 1,
+        rawSnapshotBytes: 20000,
+        returnedBytes: 1000,
+        provider: 'none' as const,
+        model: 'deterministic',
+        decisionCalls: 0,
+        decisionInputTokens: 0,
+        estimatedCostUsd: 0,
+        latencyMs: 120,
+      },
+      {
+        ts: '2026-12-12T09:30:00Z',
+        tool: 'browser_act' as const,
+        domain: 'admin.example.com',
+        status: 'ambiguous',
+        stepsExecuted: 1,
+        savedMainModelTurns: 0,
+        deterministicSteps: 0,
+        rawSnapshotBytes: 10000,
+        returnedBytes: 500,
+        provider: 'google' as const,
+        model: 'gemini-decision-1',
+        decisionCalls: 1,
+        decisionInputTokens: 1800,
+        estimatedCostUsd: 0.0001,
+        latencyMs: 450,
+      },
+    ];
+
+    const traces = buildRecentTraces(events, 'today', 10, now);
+    expect(traces).toHaveLength(2);
+    expect(traces[0].domain).toBe('admin.example.com');
+    expect(traces[0].status).toBe('ambiguous');
+    expect(traces[0].savedBytes).toBe(9500);
+    expect(traces[0].reductionPct).toBe(95);
+    expect(traces[1].domain).toBe('(local/hidden)');
+    expect(traces[1].model).toBe('deterministic');
+
+    const summary = aggregateStats(events, 'today', now);
+    expect(summary.byProvider.some((row) => row.name === 'deterministic')).toBe(true);
+    expect(renderStatsTerminal(summary, 'zh-CN')).toContain('确定性直通（零 AI）');
+    expect(renderStatsTerminal(summary, 'en')).toContain('Deterministic (0-AI)');
   });
 });
