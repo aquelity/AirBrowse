@@ -48,6 +48,7 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
   <main class="container">
     <section id="view-dashboard">
       <div id="update-banner" class="console-notice console-notice-update hidden">
+        <div class="console-notice-progress" id="update-banner-progress" aria-hidden="true"></div>
         <div class="console-notice-body">
           <svg class="console-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <div>
@@ -87,9 +88,45 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
       <div id="dashboard-empty" class="card empty-state hidden">
         <div style="margin-bottom:10px;"><span class="badge badge-green" id="empty-badge"></span></div>
         <h3 id="empty-title"></h3>
-        <p id="empty-desc" style="max-width:520px;margin:0 auto 18px;"></p>
+        <p id="empty-desc" style="max-width:580px;margin:0 auto 8px;"></p>
+        <div class="onboarding-steps" id="onboarding-steps">
+          <div class="onboarding-step" id="onb-step-1">
+            <div>
+              <div class="onboarding-step-head">
+                <span class="onboarding-step-num">1</span>
+                <span class="badge badge-slate" id="onb-step-1-badge"></span>
+              </div>
+              <div class="onboarding-step-title" id="onb-step-1-title"></div>
+              <div class="onboarding-step-desc" id="onb-step-1-desc"></div>
+            </div>
+            <div><button class="btn" type="button" id="btn-onb-step-1"></button></div>
+          </div>
+          <div class="onboarding-step" id="onb-step-2">
+            <div>
+              <div class="onboarding-step-head">
+                <span class="onboarding-step-num">2</span>
+                <span class="badge badge-slate" id="onb-step-2-badge"></span>
+              </div>
+              <div class="onboarding-step-title" id="onb-step-2-title"></div>
+              <div class="onboarding-step-desc" id="onb-step-2-desc"></div>
+            </div>
+            <div><button class="btn" type="button" id="btn-onb-step-2"></button></div>
+          </div>
+          <div class="onboarding-step" id="onb-step-3">
+            <div>
+              <div class="onboarding-step-head">
+                <span class="onboarding-step-num">3</span>
+                <span class="badge badge-green" id="onb-step-3-badge"></span>
+              </div>
+              <div class="onboarding-step-title" id="onb-step-3-title"></div>
+              <div class="onboarding-step-desc" id="onb-step-3-desc"></div>
+            </div>
+            <div><button class="btn btn-primary" type="button" id="btn-empty-demo"></button></div>
+          </div>
+        </div>
+        <div style="margin-bottom:12px;"><span class="badge hidden" id="empty-demo-status"></span></div>
         <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
-          <button class="btn btn-primary" id="btn-empty-setup"></button>
+          <button class="btn" id="btn-empty-setup"></button>
           <button class="btn hidden" id="btn-empty-refresh"></button>
         </div>
       </div>
@@ -243,6 +280,16 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
           </div>
         </div>
 
+        <!-- Collapsible Detailed Diagnostics & Execution Traces (AB-12) -->
+        <details class="dashboard-details" id="dashboard-details-panel">
+          <summary class="dashboard-details-summary">
+            <span class="dashboard-details-left">
+              <svg class="dashboard-details-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+              <span id="lbl-details-summary"></span>
+            </span>
+            <span class="badge badge-slate num" id="badge-details-count"></span>
+          </summary>
+          <div class="dashboard-details-body">
         <!-- Row 4: Recent 20 Distill Token Distribution + Turns Compare & Safety Status -->
         <div class="two-col" id="row-distill-turns">
           <div class="card" id="card-distill-chart">
@@ -386,6 +433,8 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
             </table>
           </div>
         </div>
+          </div>
+        </details>
       </div>
 
     </section>
@@ -770,6 +819,7 @@ airbrowse stats       # Print terminal savings summary</pre>
           </div>
           <div class="about-update-box">
             <span class="update-status-pill hidden" id="about-update-status"></span>
+            <button class="btn hidden" type="button" id="btn-about-whats-new"></button>
             <button class="btn" type="button" id="btn-about-upgrade"></button>
           </div>
         </div>
@@ -860,6 +910,27 @@ airbrowse stats       # Print terminal savings summary</pre>
         <button class="btn btn-primary" type="button" id="btn-mcp-modal-config"></button>
         <button class="btn" type="button" id="btn-mcp-modal-disable"></button>
         <button class="link-btn" type="button" id="btn-mcp-modal-cancel" style="margin-top:4px;"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="whats-new-modal" class="agent-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="whats-new-title">
+    <div class="agent-modal-card whats-new-modal-card">
+      <div class="whats-new-head">
+        <div class="agent-modal-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </div>
+        <div class="whats-new-title-wrap">
+          <div class="whats-new-ver-row">
+            <h3 class="whats-new-title" id="whats-new-title"></h3>
+            <span class="badge badge-green mono" id="whats-new-ver-badge"></span>
+          </div>
+          <p class="whats-new-sub" id="whats-new-sub"></p>
+        </div>
+      </div>
+      <ul class="whats-new-list" id="whats-new-list"></ul>
+      <div class="agent-modal-actions">
+        <button class="btn btn-primary" type="button" id="btn-close-whats-new"></button>
       </div>
     </div>
   </div>

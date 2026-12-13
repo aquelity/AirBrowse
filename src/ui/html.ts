@@ -1,4 +1,5 @@
 import type { ResolvedLang } from '../config/index.js';
+import type { ReleaseNotesPayload } from '../update/release-notes.js';
 import { MORE_PRODUCTS_EN, MORE_PRODUCTS_ZH } from './about-data.js';
 import { buildDashboardBody } from './dashboard/body.js';
 import { buildScriptBootstrap } from './dashboard/script-bootstrap.js';
@@ -14,6 +15,7 @@ export function buildDashboardHtml(options: {
   version: string;
   nodeVersion?: string;
   links?: { zhSite: string; enSite: string; githubOrg: string; githubRepo: string; xUrl: string };
+  releaseNotes?: ReleaseNotesPayload | null;
 }): string {
   const safeToken = JSON.stringify(options.token);
   const safeLang = JSON.stringify(options.initialLang);
@@ -23,6 +25,7 @@ export function buildDashboardHtml(options: {
   const safeLinksJson = JSON.stringify(
     options.links || { zhSite: '', enSite: '', githubOrg: '', githubRepo: '', xUrl: '' }
   );
+  const safeReleaseNotesJson = JSON.stringify(options.releaseNotes ?? null).replace(/</g, '\\u003c');
 
   const head = `<!doctype html>
 <html lang="${options.initialLang}">
@@ -43,7 +46,7 @@ export function buildDashboardHtml(options: {
     DASHBOARD_SCRIPT_CHARTS,
     buildScriptViews({ safeProductsJson, safeLinksJson, safeVersion, safeNodeVersion }),
     DASHBOARD_SCRIPT_SHARE_CARD,
-    buildScriptBootstrap({ safeVersion }),
+    buildScriptBootstrap({ safeVersion, safeReleaseNotesJson }),
     '  </script>',
     '</body>',
     '</html>',

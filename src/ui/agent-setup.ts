@@ -35,7 +35,28 @@ export function resolveMcpLaunchSpec(options?: {
   };
 }
 
-export type SupportedAgentId = 'claude-code' | 'codex' | 'cursor';
+export type SupportedAgentId =
+  | 'claude-code'
+  | 'codex'
+  | 'cursor'
+  | 'windsurf'
+  | 'cline'
+  | 'roo-code'
+  | 'vscode-copilot';
+
+export const SUPPORTED_AGENT_IDS: readonly SupportedAgentId[] = [
+  'claude-code',
+  'codex',
+  'cursor',
+  'windsurf',
+  'cline',
+  'roo-code',
+  'vscode-copilot',
+] as const;
+
+export type RulesStatus = 'current' | 'outdated' | 'missing' | 'unsupported';
+
+export const CURRENT_RULES_VERSION = 2;
 
 export interface AgentIntegrationStatus {
   id: SupportedAgentId;
@@ -44,6 +65,8 @@ export interface AgentIntegrationStatus {
   mcpInstalled: boolean;
   rulesSupported: boolean;
   rulesInstalled: boolean;
+  rulesStatus: RulesStatus;
+  rulesVersion?: number;
   configPath: string;
   rulesPath?: string;
 }
@@ -52,6 +75,7 @@ export interface AgentInstallResult {
   agent: SupportedAgentId;
   mcpInstalled: boolean;
   rulesInstalled: boolean;
+  rulesStatus: RulesStatus;
   configPath: string;
   rulesPath?: string;
   backupPaths: string[];
@@ -59,6 +83,8 @@ export interface AgentInstallResult {
 
 const RULES_START = '<!-- airbrowse:rules:start -->';
 const RULES_END = '<!-- airbrowse:rules:end -->';
+const RULES_VERSION_MARKER = `<!-- airbrowse:rules:v${CURRENT_RULES_VERSION} -->`;
+const RULES_VERSION_RE = /<!--\s*airbrowse:rules:v(\d+)\s*-->/;
 
 export function getAgentRulesSnippet(lang: ResolvedLang): string {
   if (lang === 'zh-CN') {
@@ -109,6 +135,21 @@ function commandExists(cmd: string): boolean {
   return false;
 }
 
+export function resolveVsCodeUserDir(
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+  appData?: string
+): string {
+  if (platform === 'darwin') {
+    return path.join(homeDir, 'Library', 'Application Support', 'Code', 'User');
+  }
+  if (platform === 'win32') {
+    const base = appData || process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
+    return path.join(base, 'Code', 'User');
+  }
+  return path.join(homeDir, '.config', 'Code', 'User');
+}
+
 function readTextSafe(filePath: string): string | null {
   try {
     return fs.readFileSync(filePath, 'utf-8');
@@ -148,12 +189,20 @@ function backupFileOnce(filePath: string): string | null {
   return bakPath;
 }
 
-function hasJsonAirBrowseMcp(filePath: string): boolean {
+function hasJsonAirBrowseMcp(filePath: string, rootKey: 'mcpServers' | 'servers' = 'mcpServers'): boolean {
   const raw = readTextSafe(filePath);
   if (!raw) return false;
   try {
-    const parsed = JSON.parse(raw) as { mcpServers?: Record<string, unknown> };
-    return Boolean(parsed?.mcpServers && typeof parsed.mcpServers === 'object' && 'airbrowse' in parsed.mcpServers);
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const bucket = parsed?.[rootKey];
+    if (bucket && typeof bucket === 'object' && !Array.isArray(bucket) && 'airbrowse' in bucket) {
+      return true;
+    }
+    if (rootKey === 'servers') {
+      const legacy = parsed?.mcpServers;
+      return Boolean(legacy && typeof legacy === 'object' && !Array.isArray(legacy) && 'airbrowse' in legacy);
+    }
+    return false;
   } catch {
     return false;
   }
@@ -173,16 +222,33 @@ function hasTomlAirBrowseMcp(filePath: string): boolean {
   return false;
 }
 
-function hasRulesBlock(filePath: string): boolean {
+function inspectRulesStatus(
+  filePath: string | undefined,
+  supported: boolean
+): { rulesInstalled: boolean; rulesStatus: RulesStatus; rulesVersion?: number } {
+  if (!supported || !filePath) {
+    return { rulesInstalled: false, rulesStatus: 'unsupported' };
+  }
   const raw = readTextSafe(filePath);
-  if (!raw) return false;
-  return raw.includes(RULES_START) && raw.includes(RULES_END) && raw.indexOf(RULES_START) < raw.indexOf(RULES_END);
+  if (!raw) {
+    return { rulesInstalled: false, rulesStatus: 'missing' };
+  }
+  const startIdx = raw.indexOf(RULES_START);
+  const endIdx = raw.indexOf(RULES_END);
+  if (startIdx < 0 || endIdx <= startIdx) {
+    return { rulesInstalled: false, rulesStatus: 'missing' };
+  }
+  const block = raw.slice(startIdx, endIdx + RULES_END.length);
+  const verMatch = block.match(RULES_VERSION_RE);
+  const rulesVersion = verMatch ? Number(verMatch[1]) : 1;
+  const rulesStatus: RulesStatus = rulesVersion >= CURRENT_RULES_VERSION ? 'current' : 'outdated';
+  return { rulesInstalled: true, rulesStatus, rulesVersion };
 }
 
 function upsertRulesFile(filePath: string, lang: ResolvedLang): { backupPath: string | null } {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const existing = readTextSafe(filePath) ?? '';
-  const block = `${RULES_START}\n${getAgentRulesSnippet(lang)}\n${RULES_END}`;
+  const block = `${RULES_START}\n${RULES_VERSION_MARKER}\n${getAgentRulesSnippet(lang)}\n${RULES_END}`;
 
   const startIdx = existing.indexOf(RULES_START);
   const endMarkerIdx = existing.indexOf(RULES_END);
@@ -204,7 +270,12 @@ function upsertRulesFile(filePath: string, lang: ResolvedLang): { backupPath: st
   return { backupPath };
 }
 
-function upsertJsonMcp(filePath: string, spec: McpLaunchSpec): { backupPath: string | null } {
+function upsertJsonMcp(
+  filePath: string,
+  spec: McpLaunchSpec,
+  options?: { rootKey?: 'mcpServers' | 'servers'; includeStdioType?: boolean }
+): { backupPath: string | null } {
+  const rootKey = options?.rootKey ?? 'mcpServers';
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const existing = readTextSafe(filePath);
   let root: Record<string, unknown> = {};
@@ -219,8 +290,8 @@ function upsertJsonMcp(filePath: string, spec: McpLaunchSpec): { backupPath: str
     }
   }
   const servers =
-    root.mcpServers && typeof root.mcpServers === 'object' && !Array.isArray(root.mcpServers)
-      ? { ...(root.mcpServers as Record<string, unknown>) }
+    root[rootKey] && typeof root[rootKey] === 'object' && !Array.isArray(root[rootKey])
+      ? { ...(root[rootKey] as Record<string, unknown>) }
       : {};
   const prevEntry =
     servers.airbrowse && typeof servers.airbrowse === 'object' && !Array.isArray(servers.airbrowse)
@@ -228,10 +299,11 @@ function upsertJsonMcp(filePath: string, spec: McpLaunchSpec): { backupPath: str
       : {};
   servers.airbrowse = {
     ...prevEntry,
+    ...(options?.includeStdioType ? { type: 'stdio' } : {}),
     command: spec.command,
     args: spec.args,
   };
-  root.mcpServers = servers;
+  root[rootKey] = servers;
   const next = `${JSON.stringify(root, null, 2)}\n`;
   if (existing === next) {
     return { backupPath: null };
@@ -357,12 +429,34 @@ function upsertCodexTomlMcp(filePath: string, spec: McpLaunchSpec): { backupPath
   return { backupPath };
 }
 
-export function inspectLocalAgents(homeDir: string = os.homedir()): AgentIntegrationStatus[] {
+export function inspectLocalAgents(
+  homeDir: string = os.homedir(),
+  options?: { platform?: NodeJS.Platform; appData?: string }
+): AgentIntegrationStatus[] {
+  const vsCodeUserDir = resolveVsCodeUserDir(homeDir, options?.platform, options?.appData);
+
   const claudeConfig = path.join(homeDir, '.claude.json');
   const claudeRules = path.join(homeDir, '.claude', 'CLAUDE.md');
+  const claudeRulesInfo = inspectRulesStatus(claudeRules, true);
+
   const codexConfig = path.join(homeDir, '.codex', 'config.toml');
   const codexRules = path.join(homeDir, '.codex', 'AGENTS.md');
+  const codexRulesInfo = inspectRulesStatus(codexRules, true);
+
   const cursorConfig = path.join(homeDir, '.cursor', 'mcp.json');
+
+  const windsurfDir = path.join(homeDir, '.codeium', 'windsurf');
+  const windsurfConfig = path.join(windsurfDir, 'mcp_config.json');
+  const windsurfRules = path.join(windsurfDir, 'memories', 'global_rules.md');
+  const windsurfRulesInfo = inspectRulesStatus(windsurfRules, true);
+
+  const clineDir = path.join(vsCodeUserDir, 'globalStorage', 'saoudrizwan.claude-dev');
+  const clineConfig = path.join(clineDir, 'settings', 'cline_mcp_settings.json');
+
+  const rooDir = path.join(vsCodeUserDir, 'globalStorage', 'rooveterinaryinc.roo-cline');
+  const rooConfig = path.join(rooDir, 'settings', 'mcp_settings.json');
+
+  const vscodeMcpConfig = path.join(vsCodeUserDir, 'mcp.json');
 
   return [
     {
@@ -371,7 +465,7 @@ export function inspectLocalAgents(homeDir: string = os.homedir()): AgentIntegra
       detected: commandExists('claude') || fs.existsSync(claudeConfig) || fs.existsSync(path.join(homeDir, '.claude')),
       mcpInstalled: hasJsonAirBrowseMcp(claudeConfig),
       rulesSupported: true,
-      rulesInstalled: hasRulesBlock(claudeRules),
+      ...claudeRulesInfo,
       configPath: claudeConfig,
       rulesPath: claudeRules,
     },
@@ -381,7 +475,7 @@ export function inspectLocalAgents(homeDir: string = os.homedir()): AgentIntegra
       detected: commandExists('codex') || fs.existsSync(codexConfig) || fs.existsSync(path.join(homeDir, '.codex')),
       mcpInstalled: hasTomlAirBrowseMcp(codexConfig),
       rulesSupported: true,
-      rulesInstalled: hasRulesBlock(codexRules),
+      ...codexRulesInfo,
       configPath: codexConfig,
       rulesPath: codexRules,
     },
@@ -392,7 +486,48 @@ export function inspectLocalAgents(homeDir: string = os.homedir()): AgentIntegra
       mcpInstalled: hasJsonAirBrowseMcp(cursorConfig),
       rulesSupported: false,
       rulesInstalled: false,
+      rulesStatus: 'unsupported',
       configPath: cursorConfig,
+    },
+    {
+      id: 'windsurf',
+      name: 'Windsurf',
+      detected: fs.existsSync(windsurfDir) || fs.existsSync(windsurfConfig),
+      mcpInstalled: hasJsonAirBrowseMcp(windsurfConfig),
+      rulesSupported: true,
+      ...windsurfRulesInfo,
+      configPath: windsurfConfig,
+      rulesPath: windsurfRules,
+    },
+    {
+      id: 'cline',
+      name: 'Cline (VS Code)',
+      detected: fs.existsSync(clineDir) || fs.existsSync(clineConfig),
+      mcpInstalled: hasJsonAirBrowseMcp(clineConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: clineConfig,
+    },
+    {
+      id: 'roo-code',
+      name: 'Roo Code (VS Code)',
+      detected: fs.existsSync(rooDir) || fs.existsSync(rooConfig),
+      mcpInstalled: hasJsonAirBrowseMcp(rooConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: rooConfig,
+    },
+    {
+      id: 'vscode-copilot',
+      name: 'VS Code Copilot',
+      detected: commandExists('code') || fs.existsSync(vsCodeUserDir),
+      mcpInstalled: hasJsonAirBrowseMcp(vscodeMcpConfig, 'servers'),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: vscodeMcpConfig,
     },
   ];
 }
@@ -403,11 +538,14 @@ export function installAgentIntegration(options: {
   lang?: ResolvedLang;
   homeDir?: string;
   launchSpec?: McpLaunchSpec;
+  platform?: NodeJS.Platform;
+  appData?: string;
 }): AgentInstallResult {
   const homeDir = options.homeDir ?? os.homedir();
   const lang: ResolvedLang = options.lang ?? 'en';
   const includeRules = options.includeRules !== false;
-  const launchSpec = options.launchSpec ?? resolveMcpLaunchSpec();
+  const launchSpec = options.launchSpec ?? resolveMcpLaunchSpec({ platform: options.platform });
+  const vsCodeUserDir = resolveVsCodeUserDir(homeDir, options.platform, options.appData);
   const backupPaths: string[] = [];
 
   if (options.agent === 'claude-code') {
@@ -415,16 +553,16 @@ export function installAgentIntegration(options: {
     const rulesPath = path.join(homeDir, '.claude', 'CLAUDE.md');
     const mcpRes = upsertJsonMcp(configPath, launchSpec);
     if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
-    let rulesInstalled = hasRulesBlock(rulesPath);
     if (includeRules) {
       const rRes = upsertRulesFile(rulesPath, lang);
       if (rRes.backupPath) backupPaths.push(rRes.backupPath);
-      rulesInstalled = true;
     }
+    const rulesInfo = inspectRulesStatus(rulesPath, true);
     return {
       agent: 'claude-code',
       mcpInstalled: true,
-      rulesInstalled,
+      rulesInstalled: rulesInfo.rulesInstalled,
+      rulesStatus: rulesInfo.rulesStatus,
       configPath,
       rulesPath,
       backupPaths,
@@ -436,18 +574,82 @@ export function installAgentIntegration(options: {
     const rulesPath = path.join(homeDir, '.codex', 'AGENTS.md');
     const mcpRes = upsertCodexTomlMcp(configPath, launchSpec);
     if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
-    let rulesInstalled = hasRulesBlock(rulesPath);
     if (includeRules) {
       const rRes = upsertRulesFile(rulesPath, lang);
       if (rRes.backupPath) backupPaths.push(rRes.backupPath);
-      rulesInstalled = true;
     }
+    const rulesInfo = inspectRulesStatus(rulesPath, true);
     return {
       agent: 'codex',
       mcpInstalled: true,
-      rulesInstalled,
+      rulesInstalled: rulesInfo.rulesInstalled,
+      rulesStatus: rulesInfo.rulesStatus,
       configPath,
       rulesPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'windsurf') {
+    const windsurfDir = path.join(homeDir, '.codeium', 'windsurf');
+    const configPath = path.join(windsurfDir, 'mcp_config.json');
+    const rulesPath = path.join(windsurfDir, 'memories', 'global_rules.md');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    if (includeRules) {
+      const rRes = upsertRulesFile(rulesPath, lang);
+      if (rRes.backupPath) backupPaths.push(rRes.backupPath);
+    }
+    const rulesInfo = inspectRulesStatus(rulesPath, true);
+    return {
+      agent: 'windsurf',
+      mcpInstalled: true,
+      rulesInstalled: rulesInfo.rulesInstalled,
+      rulesStatus: rulesInfo.rulesStatus,
+      configPath,
+      rulesPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'cline') {
+    const configPath = path.join(vsCodeUserDir, 'globalStorage', 'saoudrizwan.claude-dev', 'settings', 'cline_mcp_settings.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'cline',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'roo-code') {
+    const configPath = path.join(vsCodeUserDir, 'globalStorage', 'rooveterinaryinc.roo-cline', 'settings', 'mcp_settings.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'roo-code',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'vscode-copilot') {
+    const configPath = path.join(vsCodeUserDir, 'mcp.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec, { rootKey: 'servers', includeStdioType: true });
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'vscode-copilot',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
       backupPaths,
     };
   }
@@ -459,6 +661,7 @@ export function installAgentIntegration(options: {
     agent: 'cursor',
     mcpInstalled: true,
     rulesInstalled: false,
+    rulesStatus: 'unsupported',
     configPath,
     backupPaths,
   };

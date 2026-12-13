@@ -1,6 +1,9 @@
-<p align="center"><img src="assets/logo.svg" width="84" alt="AirBrowse"></p>
-
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/project-title.dark.svg"><img src="assets/project-title.svg" width="360" alt="AirBrowse"></picture></h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme-hero-logo.dark.svg">
+    <img src="assets/readme-hero-logo.svg" width="340" alt="AirBrowse — Low-Token Browser MCP">
+  </picture>
+</p>
 
 <p align="center"><strong>专为 AI Agent 打造的执行更快、成本更省的浏览器自动化 MCP</strong></p>
 

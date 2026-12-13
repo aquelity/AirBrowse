@@ -473,17 +473,28 @@ export function buildScriptViews(params: {
         const mcpBadge = a.mcpInstalled
           ? '<span class="badge badge-green">' + L.agentStatusInstalled + '</span>'
           : '<span class="badge badge-slate">' + L.agentStatusNotInstalled + '</span>';
-        const rulesBadge = a.rulesSupported && a.rulesInstalled
-          ? '<span class="badge badge-green">' + L.agentStatusRulesOn + '</span>'
+        const detectedBadge = a.detected && !a.mcpInstalled
+          ? '<span class="badge badge-blue">' + L.agentStatusDetected + '</span>'
           : '';
+        let rulesBadge = '';
+        if (a.rulesSupported) {
+          if (a.rulesStatus === 'current' || (!a.rulesStatus && a.rulesInstalled)) {
+            rulesBadge = '<span class="badge badge-green">' + L.agentStatusRulesOn + '</span>';
+          } else if (a.rulesStatus === 'outdated') {
+            rulesBadge = '<span class="badge badge-amber">' + L.agentStatusRulesOutdated + '</span>';
+          } else if (a.mcpInstalled) {
+            rulesBadge = '<span class="badge badge-slate">' + L.agentStatusRulesMissing + '</span>';
+          }
+        }
         const pathText = a.rulesSupported && a.rulesPath
           ? (a.configPath + ' · ' + a.rulesPath)
           : a.configPath;
-        const btnLabel = a.mcpInstalled ? L.agentBtnUpdate : L.agentBtnInstall;
-        const btnClass = a.mcpInstalled ? 'btn' : 'btn btn-primary';
+        const needsUpdate = a.mcpInstalled || a.rulesStatus === 'outdated';
+        const btnLabel = needsUpdate ? L.agentBtnUpdate : L.agentBtnInstall;
+        const btnClass = a.mcpInstalled && a.rulesStatus !== 'outdated' ? 'btn' : 'btn btn-primary';
         return '<div class="agent-row">' +
           '<div class="agent-info">' +
-            '<div class="agent-name-row"><span>' + esc(a.name) + '</span>' + mcpBadge + rulesBadge + '</div>' +
+            '<div class="agent-name-row"><span>' + esc(a.name) + '</span>' + mcpBadge + detectedBadge + rulesBadge + '</div>' +
             '<div class="agent-path">' + esc(pathText) + '</div>' +
           '</div>' +
           '<div class="agent-actions">' +

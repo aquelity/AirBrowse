@@ -503,10 +503,11 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
 
       const rawTokRaw = Math.round((s.totalRawSnapshotBytes || 0) / 4);
       const rawTokDenom = Math.max(1, rawTokRaw);
-      const distillTok = decisionOn
-        ? Math.max(0, s.totalDecisionInputTokens || s.totalDistilledTokens || 0)
-        : Math.max(0, s.totalDistilledTokens || s.totalDecisionInputTokens || 0);
       const retTok = Math.max(0, Math.round((s.totalReturnedBytes || 0) / 4));
+      const distillTokRaw = Math.max(0, s.totalDistilledTokens || s.totalDecisionInputTokens || 0);
+      const distillTok = rawTokRaw > 0
+        ? Math.min(Math.max(retTok, rawTokRaw), Math.max(retTok, distillTokRaw))
+        : 0;
       const useM = rawTokRaw >= 1000000;
       const fmtU = (n) => n === 0 ? '0' : (useM ? (n / 1000000).toFixed(2) + 'M' : (n / 1000).toFixed(1) + 'K');
       const pctDistill = Math.min(100, (distillTok / rawTokDenom) * 100);
@@ -562,7 +563,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
 
       // L-Bar 3
       const lb3Y = lb2Y + 62;
-      const lb3W = Math.max(8, (pctRet / 100) * maxBarPx);
+      const lb3W = Math.min(lb2W, Math.max(8, (pctRet / 100) * maxBarPx));
       roundRectPath(ctx, fLeftX, lb3Y, lb3W, 30, 4);
       ctx.fillStyle = C.emeraldLight;
       ctx.fill();
@@ -893,6 +894,47 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       switchTab(target);
     };
     document.getElementById('btn-empty-refresh').onclick = () => loadStatsData();
+    document.getElementById('btn-onb-step-1').onclick = () => switchTab('settings');
+    document.getElementById('btn-onb-step-2').onclick = () => switchTab('mcp');
+    document.getElementById('btn-empty-demo').onclick = async () => {
+      const btn = document.getElementById('btn-empty-demo');
+      const statusEl = document.getElementById('empty-demo-status');
+      const L = t();
+      btn.disabled = true;
+      btn.textContent = L.onbDemoRunning;
+      if (statusEl) {
+        statusEl.className = 'badge badge-blue';
+        statusEl.textContent = L.onbDemoRunning;
+        statusEl.classList.remove('hidden');
+      }
+      try {
+        const res = await api('/api/demo/run', { method: 'POST', body: '{}' });
+        const msg = L.onbDemoSuccess(
+          res.reductionPct != null ? res.reductionPct : 95,
+          (res.estimatedSavedTokens || 0).toLocaleString(),
+          res.latencyMs || 0
+        );
+        if (statusEl) {
+          statusEl.className = 'badge badge-green';
+          statusEl.textContent = msg;
+          statusEl.classList.remove('hidden');
+        }
+        showToast(msg, 'ok');
+        await loadStatsData(false);
+      } catch (err) {
+        const errCode = err && err.data && err.data.errorCode;
+        const errMsg = errCode === 'browser_unavailable' ? L.onbDemoErrBrowser : (err && err.message ? err.message : String(err));
+        if (statusEl) {
+          statusEl.className = 'badge badge-amber';
+          statusEl.textContent = errMsg;
+          statusEl.classList.remove('hidden');
+        }
+        showToast(errMsg, 'warn');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = t().onbDemoBtn;
+      }
+    };
     document.getElementById('btn-theme').onclick = async () => {
       theme = theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = theme;

@@ -26,7 +26,14 @@ import {
 } from '../telemetry/store.js';
 import type { MetricWindow, TelemetryImportMode } from '../telemetry/types.js';
 import { checkForUpdates, runGlobalUpgrade } from '../update/checker.js';
-import { inspectLocalAgents, installAgentIntegration, type SupportedAgentId } from './agent-setup.js';
+import { loadBundledReleaseNotes } from '../update/release-notes.js';
+import {
+  inspectLocalAgents,
+  installAgentIntegration,
+  SUPPORTED_AGENT_IDS,
+  type SupportedAgentId,
+} from './agent-setup.js';
+import { buildDemoSandboxHtml, runLocalSandboxDemo } from './demo-sandbox.js';
 import { installDesktopShortcut, openInAppWindow, openInDefaultBrowser } from './desktop.js';
 import { buildDashboardHtml } from './html.js';
 import { fetchMoreProducts } from './products-feed.js';
@@ -199,12 +206,14 @@ export async function startUiServer(options: {
     // Ignore README parse fallback
   }
 
+  const releaseNotes = loadBundledReleaseNotes(pkgRoot, version);
   const html = buildDashboardHtml({
     token,
     initialLang: options.lang,
     version,
     nodeVersion: process.version,
     links: { zhSite, enSite, githubOrg, githubRepo, xUrl },
+    releaseNotes,
   });
   const socialAssets: Record<string, { file: string; mime: string }> = {
     '/assets/social/wechat-service-danbohu.jpg': { file: path.join(pkgRoot, 'assets', 'social', 'wechat-service-danbohu.jpg'), mime: 'image/jpeg' },
@@ -267,6 +276,15 @@ export async function startUiServer(options: {
         'X-Frame-Options': 'DENY',
       });
       res.end(html);
+      return;
+    }
+
+    if (req.method === 'GET' && pathname === '/sandbox/demo-form') {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      res.end(buildDemoSandboxHtml());
       return;
     }
 
@@ -477,8 +495,7 @@ export async function startUiServer(options: {
         if (req.method === 'POST' && pathname === '/api/agents/install') {
           const body = await readJsonBody(req);
           const rawAgent = String(body.agent ?? '');
-          const validAgents: SupportedAgentId[] = ['claude-code', 'codex', 'cursor'];
-          if (!validAgents.includes(rawAgent as SupportedAgentId)) {
+          if (!SUPPORTED_AGENT_IDS.includes(rawAgent as SupportedAgentId)) {
             sendJson(res, 400, { error: 'Unsupported agent target' });
             return;
           }
@@ -551,6 +568,19 @@ export async function startUiServer(options: {
           const reqLang = parsedUrl.searchParams.get('lang') ?? options.lang;
           const result = await fetchMoreProducts({ lang: reqLang });
           sendJson(res, 200, result);
+          return;
+        }
+
+        if (req.method === 'GET' && pathname === '/api/release-notes') {
+          sendJson(res, 200, { version, notes: releaseNotes });
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/demo/run') {
+          const config = loadConfig();
+          const demoUrl = `http://${allowedHost}/sandbox/demo-form`;
+          const result = await runLocalSandboxDemo({ demoUrl, config });
+          sendJson(res, result.ok ? 200 : 502, result);
           return;
         }
 

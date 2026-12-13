@@ -93,4 +93,49 @@ describe('dashboard HTML regression guards', () => {
     expect(classifyConnectionError(new Error('HTTP 404 model not found')).errorCode).toBe('model_or_endpoint');
     expect(classifyConnectionError(new Error('unexpected glitch')).errorCode).toBe('unknown');
   });
+
+  it("includes AB-15 upgrade banner progress fill and AB-16 bilingual What's New modal", () => {
+    const htmlWithNotes = buildDashboardHtml({
+      token: 'test-token',
+      initialLang: 'zh-CN',
+      version: '0.4.0',
+      releaseNotes: {
+        version: '0.4.0',
+        title: 'v0.4.0 onboarding polish',
+        en: ['[10s Demo] Built-in local sandbox form'],
+        zh: ['【10 秒体验】内置本地沙盒表单'],
+      },
+    });
+    expect(htmlWithNotes).toContain('id="update-banner-progress"');
+    expect(htmlWithNotes).toContain('.console-notice-progress');
+    expect(htmlWithNotes).toContain('startUpgradeProgressTimer');
+    expect(htmlWithNotes).toContain('id="whats-new-modal"');
+    expect(htmlWithNotes).toContain('id="btn-about-whats-new"');
+    expect(htmlWithNotes).toContain('maybeShowWhatsNewOnStartup');
+    expect(htmlWithNotes).toContain('【10 秒体验】内置本地沙盒表单');
+    expect(htmlWithNotes).toContain('[10s Demo] Built-in local sandbox form');
+
+    const scriptMatch = htmlWithNotes.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it('includes AB-08 10s sandbox demo, AB-10 rules version badges, and AB-12 onboarding + details drawer', () => {
+    expect(html).toContain('id="onboarding-steps"');
+    expect(html).toContain('id="onb-step-1"');
+    expect(html).toContain('id="onb-step-2"');
+    expect(html).toContain('id="onb-step-3"');
+    expect(html).toContain('id="btn-empty-demo"');
+    expect(html).toContain('/api/demo/run');
+    expect(html).toContain('id="dashboard-details-panel"');
+    expect(html).toContain('id="lbl-details-summary"');
+    expect(html).toContain('id="badge-details-count"');
+    expect(html).toContain('agentStatusRulesOutdated');
+    expect(html).toContain('agentStatusDetected');
+    expect(html).toContain('loadAgentsStatus()');
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
 });

@@ -320,6 +320,54 @@ describe('telemetry and i18n modules', () => {
     expect(summary.totalDecisionCalls).toBe(0);
   });
 
+  it('keeps totalDistilledTokens monotonically bounded between returned and raw tokens even for legacy 0-AI events', () => {
+    const now = new Date('2026-12-13T08:00:00Z');
+    const summary = aggregateStats(
+      [
+        {
+          ts: now.toISOString(),
+          tool: 'browser_read',
+          status: 'completed',
+          stepsExecuted: 1,
+          savedMainModelTurns: 0,
+          deterministicSteps: 1,
+          rawSnapshotBytes: 120000,
+          returnedBytes: 4000,
+          provider: 'none',
+          model: 'none',
+          decisionCalls: 0,
+          decisionInputTokens: 0,
+          estimatedCostUsd: 0,
+          latencyMs: 90,
+        },
+        {
+          ts: now.toISOString(),
+          tool: 'browser_act',
+          status: 'completed',
+          stepsExecuted: 1,
+          savedMainModelTurns: 0,
+          deterministicSteps: 0,
+          rawSnapshotBytes: 80000,
+          returnedBytes: 800,
+          provider: 'google',
+          model: 'gemini-decision-1',
+          decisionCalls: 1,
+          decisionInputTokens: 600,
+          estimatedCostUsd: 0.0001,
+          latencyMs: 320,
+        },
+      ],
+      'all',
+      now
+    );
+
+    const returnedTokens = Math.round(summary.totalReturnedBytes / 4);
+    const rawTokens = Math.round(summary.totalRawSnapshotBytes / 4);
+    expect(summary.totalDistilledTokens).toBeGreaterThanOrEqual(returnedTokens);
+    expect(summary.totalDistilledTokens).toBeLessThanOrEqual(rawTokens);
+    expect(summary.totalDistilledTokens).toBe(1600);
+  });
+
   it('builds sanitized recent traces newest-first and formats deterministic provider labels', () => {
     const now = new Date('2026-12-12T10:00:00Z');
     const events = [

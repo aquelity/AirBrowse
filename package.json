@@ -1,6 +1,6 @@
 {
   "name": "@aquelity/airbrowse",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Browser automation MCP for AI agents — filters 99% of page noise and cuts 70%+ of turns in multi-step flows, slashing browser context tokens by 95%+ vs. raw page snapshots.",
   "author": "Brooks (Aquelity)",
   "homepage": "https://github.com/aquelity/AirBrowse#readme",
@@ -46,7 +46,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/extract-release-notes.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx src/index.ts",
     "test": "vitest run",

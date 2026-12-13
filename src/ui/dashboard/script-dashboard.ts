@@ -366,10 +366,11 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       const hasData = (s.totalCalls || 0) > 0;
       const rawTokRaw = Math.round((s.totalRawSnapshotBytes || 0) / 4);
       const rawTokDenom = Math.max(1, rawTokRaw);
-      const distillTok = decisionOn
-        ? Math.max(0, s.totalDecisionInputTokens || s.totalDistilledTokens || 0)
-        : Math.max(0, s.totalDistilledTokens || s.totalDecisionInputTokens || 0);
       const retTok = Math.max(0, Math.round((s.totalReturnedBytes || 0) / 4));
+      const distillTokRaw = Math.max(0, s.totalDistilledTokens || s.totalDecisionInputTokens || 0);
+      const distillTok = hasData
+        ? Math.min(Math.max(retTok, rawTokRaw), Math.max(retTok, distillTokRaw))
+        : 0;
       const useM = rawTokRaw >= 1000000;
       const fmtUnifiedTok = (n) => n === 0 ? '0' : (useM ? (n / 1000000).toFixed(2) + 'M' : (n / 1000).toFixed(1) + 'K');
       const pctDistill = hasData ? Math.min(100, (distillTok / rawTokDenom) * 100) : 0;
@@ -426,12 +427,13 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
             Math.max(1.5, (pctDistill / 100) * MAX_BAR),
             10,
             '',
-            '<span class="funnel-lbl">' + (decisionOn ? L.funnelDistillLbl : L.funnelDistillLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(distillTok) + ' tokens</span><span class="funnel-pct num good">' + pctDistill.toFixed(1) + '%</span>'
+            '<span class="funnel-lbl">' + (decisionOn ? L.funnelDistillLbl : L.funnelDistillLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(distillTok) + ' tokens</span><span class="funnel-pct num good">' + pctDistill.toFixed(1) + '%</span>' +
+              (decisionOn && (s.totalDecisionInputTokens || 0) > 0 ? ('<span class="funnel-sub-note num">' + L.funnelDecisionSlice(fmtUnifiedTok(s.totalDecisionInputTokens)) + '</span>') : '')
           ) +
           renderTaperedArrow('fgrad-l2', colG2, decisionOn ? L.funnelArrowReturn(stage2CutPct) : L.funnelArrowReturnTwoLayer(stage2CutPct)) +
           renderBarLine(
             'g-light',
-            Math.max(1.2, (pctRet / 100) * MAX_BAR),
+            Math.min(Math.max(1.5, (pctDistill / 100) * MAX_BAR), Math.max(1.2, (pctRet / 100) * MAX_BAR)),
             8,
             '',
             '<span class="funnel-lbl">' + (decisionOn ? L.funnelFinalLbl : L.funnelFinalLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(retTok) + ' tokens</span><span class="funnel-pct num good">' + pctRet.toFixed(1) + '%</span>'
@@ -635,6 +637,35 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
           ePrimary.dataset.target = 'settings';
           eRefresh.classList.add('hidden');
         }
+        const step1Ready = !decisionOn || hasKey;
+        const installedAgentsCount = (latestAgents || []).filter((a) => a && a.mcpInstalled).length;
+        const step2Ready = installedAgentsCount > 0;
+        const s1 = document.getElementById('onb-step-1');
+        const s2 = document.getElementById('onb-step-2');
+        const s1Badge = document.getElementById('onb-step-1-badge');
+        const s2Badge = document.getElementById('onb-step-2-badge');
+        const s3Badge = document.getElementById('onb-step-3-badge');
+        if (s1) s1.classList.toggle('is-done', step1Ready);
+        if (s2) s2.classList.toggle('is-done', step2Ready);
+        if (s1Badge) {
+          s1Badge.className = 'badge ' + (step1Ready ? 'badge-green' : 'badge-amber');
+          s1Badge.textContent = step1Ready ? L.onbStepDone : L.onbStepPending;
+        }
+        if (s2Badge) {
+          s2Badge.className = 'badge ' + (step2Ready ? 'badge-green' : 'badge-slate');
+          s2Badge.textContent = step2Ready ? L.onbStepDone : L.onbStepPending;
+        }
+        if (s3Badge) s3Badge.textContent = L.onbStepOptional;
+        document.getElementById('onb-step-1-title').textContent = L.onbStep1Title;
+        document.getElementById('onb-step-1-desc').textContent = step1Ready ? L.onbStep1DescReady : L.onbStep1DescPending;
+        document.getElementById('btn-onb-step-1').textContent = L.onbStep1Btn;
+        document.getElementById('onb-step-2-title').textContent = L.onbStep2Title;
+        document.getElementById('onb-step-2-desc').textContent = step2Ready ? L.onbStep2DescReady(installedAgentsCount) : L.onbStep2DescPending;
+        document.getElementById('btn-onb-step-2').textContent = L.onbStep2Btn;
+        document.getElementById('onb-step-3-title').textContent = L.onbStep3Title;
+        document.getElementById('onb-step-3-desc').textContent = L.onbStep3Desc;
+        const demoBtn = document.getElementById('btn-empty-demo');
+        if (demoBtn && !demoBtn.disabled) demoBtn.textContent = L.onbDemoBtn;
         document.getElementById('dashboard-empty').classList.remove('hidden');
         document.getElementById('dashboard-content').classList.add('hidden');
         return;
@@ -647,8 +678,8 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       if (costAnchorEl) {
         const savedTok = Math.max(0, Number(s.estimatedSavedMainTokens) || 0);
         if (savedTok > 0) {
-          const estUsd = (savedTok / 1000000) * 3;
-          costAnchorEl.textContent = estUsd < 0.01 ? L.heroCostAnchorSmall : L.heroCostAnchor(estUsd.toFixed(2));
+          const estAmt = (savedTok / 1000000) * (lang === 'zh-CN' ? 21 : 3);
+          costAnchorEl.textContent = estAmt < 0.01 ? L.heroCostAnchorSmall : L.heroCostAnchor(estAmt.toFixed(2));
           costAnchorEl.classList.remove('hidden');
         } else {
           costAnchorEl.classList.add('hidden');
@@ -808,6 +839,11 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         }
       }
 
+      const detailsSummaryEl = document.getElementById('lbl-details-summary');
+      if (detailsSummaryEl) detailsSummaryEl.textContent = L.detailsSummaryTitle;
+      const detailsCountEl = document.getElementById('badge-details-count');
+      if (detailsCountEl) detailsCountEl.textContent = L.detailsSummaryCount(s.totalCalls || 0, (latestRecentTraces || []).length);
+
       renderBreakdownTable();
       renderRecentTraces();
     }
@@ -831,6 +867,9 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       if (status === 'stale_target') return { cls: 'warn', text: L.traceStatusStale };
       if (status === 'budget_exceeded') return { cls: 'warn', text: L.traceStatusBudget };
       if (status === 'verification_failed') return { cls: 'err', text: L.traceStatusVerify };
+      if (status === 'action_failed') return { cls: 'err', text: L.traceStatusActionFailed };
+      if (status === 'provider_not_configured') return { cls: 'warn', text: L.traceStatusNoKey };
+      if (status === 'provider_unavailable') return { cls: 'err', text: L.traceStatusProviderErr };
       return { cls: 'err', text: status || 'error' };
     }
 
@@ -854,6 +893,9 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         } else if (r.decisionCalls > 0) {
           pathCls = 'ai';
           pathText = L.tracePathAi(r.decisionCalls);
+        } else if (r.status === 'provider_unavailable' || r.status === 'provider_not_configured') {
+          pathCls = 'ai';
+          pathText = L.tracePathAiFailed;
         }
         const st = formatTraceStatus(r.status, L);
         const stepsBadge = r.stepsExecuted > 1 ? (' <span style="color:var(--muted);font-size:11px;">(' + r.stepsExecuted + 's)</span>') : '';

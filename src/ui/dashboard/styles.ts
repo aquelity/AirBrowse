@@ -283,6 +283,8 @@ export const DASHBOARD_STYLES = `    :root {
     }
     .badge-green { background: var(--emerald-soft); color: var(--emerald-ink); }
     .badge-amber { background: var(--amber-soft); color: var(--amber-ink); }
+    .badge-blue { background: rgba(14, 165, 233, 0.14); color: #0369a1; }
+    html[data-theme="dark"] .badge-blue { color: #7dd3fc; }
     .badge-slate { background: var(--chip); color: var(--muted); }
     .kpi-sub { font-size: 12px; color: var(--text-3); }
     .meter-track { height: 7px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; margin: 8px 0 6px; }
@@ -363,9 +365,74 @@ export const DASHBOARD_STYLES = `    :root {
     .impact-cell { display: inline-flex; align-items: center; gap: 10px; }
     .impact-track { display: inline-block; width: 96px; height: 7px; border-radius: var(--r-pill); background: var(--track); overflow: hidden; vertical-align: middle; }
     .impact-fill { display: block; height: 100%; background: var(--emerald); border-radius: var(--r-pill); transition: width 0.35s ease; }
-    .empty-state { text-align: center; padding: 48px 24px; color: var(--muted); }
-    .empty-state h3 { color: var(--ink); margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+    .empty-state { text-align: center; padding: 34px 26px 30px; color: var(--muted); }
+    .empty-state h3 { color: var(--ink); margin: 0 0 8px; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; }
     .empty-state p { margin: 0 0 18px; font-size: 13px; }
+    .onboarding-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 22px auto 22px;
+      max-width: 920px;
+      text-align: left;
+    }
+    .onboarding-step {
+      padding: 14px 16px;
+      border-radius: var(--r-md);
+      background: var(--inset-bg);
+      box-shadow: inset 0 0 0 1px var(--hairline);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .onboarding-step.is-done {
+      background: var(--emerald-soft);
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.28);
+    }
+    .onboarding-step-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .onboarding-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--chip);
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .onboarding-step.is-done .onboarding-step-num { background: var(--emerald); color: #ffffff; }
+    .onboarding-step-title { font-size: 13.5px; font-weight: 650; color: var(--ink); margin-top: 6px; }
+    .onboarding-step-desc { font-size: 12px; line-height: 1.5; color: var(--muted); margin-top: 4px; }
+    .dashboard-details { margin-top: 14px; }
+    .dashboard-details > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 18px;
+      border-radius: var(--r-xl);
+      background: var(--glass-list);
+      box-shadow: var(--shadow), inset 0 0 0 1px var(--hairline);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      user-select: none;
+      transition: background-color 0.15s ease;
+    }
+    .dashboard-details > summary::-webkit-details-marker { display: none; }
+    .dashboard-details > summary:hover { background: var(--glass-strong); }
+    .dashboard-details-left { display: inline-flex; align-items: center; gap: 8px; }
+    .dashboard-details-chevron { transition: transform 0.2s ease; color: var(--muted); }
+    .dashboard-details[open] .dashboard-details-chevron { transform: rotate(90deg); }
+    .dashboard-details-body { margin-top: 14px; }
+    @media (max-width: 820px) { .onboarding-steps { grid-template-columns: 1fr; } }
     .settings-wrap { max-width: 820px; margin: 0 auto; padding-bottom: 92px; }
     .settings-meta { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 12px; color: var(--text-3); }
     .settings-anchor-bar {
@@ -494,8 +561,46 @@ export const DASHBOARD_STYLES = `    :root {
       color: var(--amber-ink, #b45309);
     }
     .console-notice-update {
+      position: relative;
+      overflow: hidden;
       background: var(--accent-soft, rgba(14, 165, 233, 0.10));
       box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.28);
+    }
+    .console-notice-update > *:not(.console-notice-progress) {
+      position: relative;
+      z-index: 1;
+    }
+    .console-notice-progress {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 0%;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(90deg, rgba(5, 150, 105, 0.12) 0%, rgba(16, 185, 129, 0.24) 100%);
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+    }
+    html[data-theme="dark"] .console-notice-progress {
+      background: linear-gradient(90deg, rgba(228, 199, 143, 0.12) 0%, rgba(228, 199, 143, 0.26) 100%);
+    }
+    .console-notice-update.is-upgrading .console-notice-progress {
+      opacity: 1;
+    }
+    .console-notice-update.is-upgrading .console-notice-progress::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.26) 50%, transparent 100%);
+      background-size: 200% 100%;
+      animation: noticeProgressShimmer 1.8s linear infinite;
+    }
+    html[data-theme="dark"] .console-notice-update.is-upgrading .console-notice-progress::after {
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.14) 50%, transparent 100%);
+      background-size: 200% 100%;
+    }
+    @keyframes noticeProgressShimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
     }
     .console-notice-update .console-notice-icon,
     .console-notice-update .console-notice-title {
@@ -967,6 +1072,16 @@ export const DASHBOARD_STYLES = `    :root {
     .agent-modal-actions { display: flex; justify-content: center; }
     .agent-modal-actions.stack { flex-direction: column; gap: 8px; align-items: stretch; }
     .agent-modal-actions .btn { width: 100%; justify-content: center; padding: 10px 18px; font-size: 14px; }
+    .whats-new-modal-card { max-width: 520px; text-align: left; padding: 26px 26px 22px; }
+    .whats-new-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .whats-new-head .agent-modal-icon { margin: 0; width: 44px; height: 44px; flex-shrink: 0; }
+    .whats-new-title-wrap { min-width: 0; flex: 1; }
+    .whats-new-ver-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 3px; }
+    .whats-new-title { margin: 0; font-size: 18px; font-weight: 680; letter-spacing: -0.015em; color: var(--ink); }
+    .whats-new-sub { margin: 0; font-size: 12.5px; color: var(--muted); }
+    .whats-new-list { margin: 0 0 18px; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 9px; }
+    .whats-new-item { padding: 10px 12px; border-radius: var(--r-md); background: var(--inset-bg); box-shadow: inset 0 0 0 1px var(--hairline); font-size: 12.8px; line-height: 1.55; color: var(--ink); }
+    .whats-new-tag { display: inline-block; font-weight: 650; color: var(--emerald-ink); margin-right: 4px; }
     @keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes modalPop { from { opacity: 0; transform: translateY(10px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
     @media (prefers-reduced-motion: reduce) {

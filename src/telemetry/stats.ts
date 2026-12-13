@@ -234,7 +234,14 @@ export function aggregateStats(
     totalReturnedBytes += Math.max(0, event.returnedBytes);
     totalDecisionCalls += Math.max(0, event.decisionCalls);
     totalDecisionInputTokens += Math.max(0, event.decisionInputTokens);
-    totalDistilledTokens += Math.max(0, event.distilledTokens ?? event.decisionInputTokens ?? 0);
+    const eventRawTokens = Math.round(Math.max(0, event.rawSnapshotBytes) / 4);
+    const eventReturnedTokens = Math.round(Math.max(0, event.returnedBytes) / 4);
+    const rawDistilled = Math.max(0, event.distilledTokens ?? event.decisionInputTokens ?? 0);
+    const boundedDistilled =
+      eventRawTokens > 0
+        ? Math.min(Math.max(eventReturnedTokens, rawDistilled), Math.max(eventReturnedTokens, eventRawTokens))
+        : Math.max(eventReturnedTokens, rawDistilled);
+    totalDistilledTokens += boundedDistilled;
     totalEstimatedCostUsd += Math.max(0, event.estimatedCostUsd);
     totalLatencyMs += Math.max(0, event.latencyMs);
     if (event.status === 'completed') {
@@ -407,6 +414,11 @@ export function renderStatsTerminal(summary: StatsSummary, lang: ResolvedLang): 
     return `${t.title(windowLabel)}\n${t.empty}`;
   }
 
+  const decisionCostText =
+    lang === 'zh-CN'
+      ? `¥${(summary.totalEstimatedCostUsd * 7).toFixed(4)}`
+      : `$${summary.totalEstimatedCostUsd.toFixed(4)}`;
+
   const lines: string[] = [
     t.title(windowLabel),
     '='.repeat(64),
@@ -416,7 +428,7 @@ export function renderStatsTerminal(summary: StatsSummary, lang: ResolvedLang): 
     `${t.deterministicRate}: ${summary.deterministicRatePct}% (${summary.deterministicSteps}/${summary.totalSteps})`,
     `${t.avgDistillTokens}: ${summary.avgDistillTokens.toLocaleString()} tokens (${summary.distillHealthy ? t.distillHealthy : t.distillOverBudget})`,
     `${t.googleFreeQuota}: ${summary.googleTodayRequests.toLocaleString()} / ${GOOGLE_FREE_DAILY_RPD.toLocaleString()} RPD`,
-    `${t.decisionCost}: $${summary.totalEstimatedCostUsd.toFixed(4)}   |   ${t.avgLatency}: ${summary.avgLatencyMs}ms   |   ${t.successRate}: ${summary.successRatePct}%`,
+    `${t.decisionCost}: ${decisionCostText}   |   ${t.avgLatency}: ${summary.avgLatencyMs}ms   |   ${t.successRate}: ${summary.successRatePct}%`,
   ];
 
   const headers = {
