@@ -134,7 +134,7 @@ Or in JSON config:
 In addition to the default Managed Browser mode and `cdpUrl`, AirBrowse supports a **100% local Companion Extension mode** (communicating strictly over `127.0.0.1:19384`, zero cloud, minimal MV3 permissions) so you can drive your everyday logged-in Chrome tabs without opening a remote debugging port:
 
 1. Open `airbrowse start` → **Settings** → switch Browser Mode to **Companion Extension**.
-2. Download and unzip the extension package from the Console or GitHub Releases (or run `pnpm run pack:extension` when building from source), open `chrome://extensions/`, enable **Developer mode**, and click **Load unpacked** to select the folder.
+2. **Recommended**: Install in one click from the **[Chrome Web Store](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng)**. *(Fallback if the store is unreachable: unzip the extension package from the Console or GitHub Releases—or run `pnpm run pack:extension` when building from source—open `chrome://extensions/`, enable **Developer mode**, and click **Load unpacked** to select the folder.)*
 3. Click the AirBrowse toolbar icon to verify it shows connected to the local bridge, then use AirBrowse directly on your open tabs.
 
 ## Global / Project Agent Rules (`CLAUDE.md` / `AGENTS.md`)

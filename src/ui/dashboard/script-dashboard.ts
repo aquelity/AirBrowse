@@ -437,7 +437,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
               '<div class="flow-bar-track"><div class="flow-bar-fill is-green" style="width:' + (hasData ? Math.max(3, pctDistill).toFixed(1) : '0') + '%"></div></div>' +
             '</div>' +
             '<div class="flow-divider"></div>' +
-            '<details class="ab-routes"><summary><span class="ab-route-key">'+(isZh?'分流明细':'Routing details')+'</span><span class="flow-bar-track is-split">' +
+            '<details class="ab-routes"><summary><span class="ab-route-key">' + (isZh ? ('分流明细 · 直通 ' + detCallPct.toFixed(0) + '%') : ('Routing · ' + detCallPct.toFixed(0) + '% fast-path')) + '</span><span class="flow-bar-track is-split">' +
               '<span class="flow-bar-fill is-green" style="width:' + detCallPct.toFixed(1) + '%"></span>' +
               '<span class="flow-bar-fill ' + (decisionOn ? 'is-ai' : 'is-warn') + '" style="width:' + stage3Pct.toFixed(1) + '%"></span>' +
             '</span></summary>' +

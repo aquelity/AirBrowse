@@ -461,7 +461,8 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
             <div class="toggle-sub" id="txt-ext-install-desc" style="margin-top:4px;"></div>
             <ol class="ext-steps" id="ext-install-steps"></ol>
             <div class="ext-panel-actions">
-              <button class="btn btn-primary" type="button" id="btn-open-ext-folder"></button>
+              <a class="btn btn-primary" id="btn-install-ext-store" href="https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"></a>
+              <button class="btn" type="button" id="btn-open-ext-folder"></button>
               <span class="form-hint mono" id="ext-folder-path"></span>
             </div>
           </div>

@@ -3,6 +3,7 @@
   let currentLang = I18N.detectDefaultLang();
   let currentState = null;
   let savingsData = null;
+  let protectPanelOpen = false;
 
   function sendMsg(payload) {
     return new Promise((resolve) => {
@@ -29,6 +30,9 @@
 
     document.getElementById('lbl-allow-ai').textContent = L.allowAiTitle;
     document.getElementById('lbl-allow-ai-sub').textContent = L.allowAiSub;
+    document.getElementById('lbl-protect-title').textContent = L.protectTitle;
+    document.getElementById('inp-protect-domain').placeholder = L.protectInputPlaceholder;
+    document.getElementById('btn-add-protect-domain').textContent = L.protectBtnAdd;
     document.getElementById('lbl-guide-title').textContent = L.guideRowTitle;
     document.getElementById('lbl-guide-sub').textContent = L.guideRowSub;
     document.getElementById('lbl-guide-action').textContent = L.guideRowAction;
@@ -89,6 +93,128 @@
     }
   }
 
+  function renderDomainProtection() {
+    const L = I18N.getDict(currentLang);
+    const domains = Array.isArray(currentState && currentState.blockedDomains)
+      ? currentState.blockedDomains
+      : [];
+    const activeTab = currentState && currentState.activeTab;
+    const host = (activeTab && activeTab.host) || '';
+    const protectedMatch = (activeTab && activeTab.protectedDomain) || '';
+
+    const subEl = document.getElementById('lbl-protect-sub');
+    if (protectedMatch) {
+      subEl.textContent = L.protectSubCurrentActive(protectedMatch);
+      subEl.classList.add('is-protected');
+    } else if (domains.length > 0) {
+      subEl.textContent = L.protectSubCount(domains.length);
+      subEl.classList.remove('is-protected');
+    } else {
+      subEl.textContent = L.protectSubDefault;
+      subEl.classList.remove('is-protected');
+    }
+
+    const currentBtn = document.getElementById('btn-protect-current');
+    if (host) {
+      currentBtn.classList.remove('hidden');
+      currentBtn.classList.toggle('is-active', Boolean(protectedMatch));
+      currentBtn.textContent = protectedMatch ? L.protectBtnProtected : L.protectBtnProtect;
+      currentBtn.title = host;
+    } else {
+      currentBtn.classList.add('hidden');
+    }
+
+    const manageBtn = document.getElementById('btn-toggle-protect-panel');
+    manageBtn.textContent = protectPanelOpen
+      ? L.protectBtnCollapse
+      : L.protectBtnManage(domains.length);
+
+    const panel = document.getElementById('protect-panel');
+    panel.classList.toggle('hidden', !protectPanelOpen);
+
+    const listEl = document.getElementById('protect-domain-list');
+    listEl.innerHTML = '';
+    if (domains.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'protect-empty';
+      empty.textContent = L.protectEmptyHint;
+      listEl.appendChild(empty);
+      return;
+    }
+
+    for (const domain of domains) {
+      const chip = document.createElement('span');
+      chip.className = 'protect-chip mono';
+      const label = document.createElement('span');
+      label.textContent = domain;
+      const rmBtn = document.createElement('button');
+      rmBtn.type = 'button';
+      rmBtn.className = 'protect-chip-rm';
+      rmBtn.setAttribute('aria-label', `Remove ${domain}`);
+      rmBtn.textContent = '×';
+      rmBtn.addEventListener('click', async () => {
+        await sendMsg({ action: 'removeBlockedDomain', domain });
+        await refreshAll();
+      });
+      chip.appendChild(label);
+      chip.appendChild(rmBtn);
+      listEl.appendChild(chip);
+    }
+  }
+
+  function renderDisconnectedDiagnostics() {
+    const L = I18N.getDict(currentLang);
+    const diag = (currentState && currentState.diagnostic) || {
+      code: 'bridge_offline',
+      port: (currentState && currentState.settings && currentState.settings.port) || 19384,
+    };
+    const port = diag.port || 19384;
+    const banner = document.getElementById('diag-banner');
+    const defaultBox = document.getElementById('offline-default-box');
+    const titleEl = document.getElementById('lbl-diag-title');
+    const descEl = document.getElementById('lbl-diag-desc');
+    const actionBtn = document.getElementById('btn-diag-action');
+    const targetEl = document.getElementById('lbl-offline-target');
+
+    if (targetEl) {
+      targetEl.textContent = L.diagTargetHint(port);
+    }
+
+    if (diag.code === 'token_mismatch') {
+      banner.classList.remove('hidden');
+      defaultBox.classList.add('hidden');
+      titleEl.textContent = L.diagTokenTitle;
+      descEl.textContent = L.diagTokenDesc;
+      actionBtn.textContent = L.diagTokenAction;
+      actionBtn.dataset.heal = 'clear_token';
+      return;
+    }
+
+    if (diag.code === 'wrong_port_found_default') {
+      const defPort = diag.suggestedPort || 19384;
+      banner.classList.remove('hidden');
+      defaultBox.classList.add('hidden');
+      titleEl.textContent = L.diagPortTitle(port, defPort);
+      descEl.textContent = L.diagPortDesc(port, defPort);
+      actionBtn.textContent = L.diagPortAction(defPort);
+      actionBtn.dataset.heal = 'switch_default_port';
+      return;
+    }
+
+    if (diag.code === 'port_conflict') {
+      banner.classList.remove('hidden');
+      defaultBox.classList.add('hidden');
+      titleEl.textContent = L.diagConflictTitle(port);
+      descEl.textContent = L.diagConflictDesc(port);
+      actionBtn.textContent = L.diagConflictAction;
+      actionBtn.dataset.heal = 'open_settings';
+      return;
+    }
+
+    banner.classList.add('hidden');
+    defaultBox.classList.remove('hidden');
+  }
+
   function renderState() {
     if (!currentState) return;
     const L = I18N.getDict(currentLang);
@@ -132,7 +258,12 @@
       tabNote.classList.add('hidden');
     }
 
-    renderSavings();
+    if (isOnline) {
+      renderSavings();
+      renderDomainProtection();
+    } else {
+      renderDisconnectedDiagnostics();
+    }
   }
 
   async function refreshAll() {
@@ -145,6 +276,8 @@
       if (probe && probe.ok) {
         await new Promise((r) => setTimeout(r, 250));
         currentState = await sendMsg({ action: 'getState' });
+      } else if (probe && probe.diagnostic) {
+        currentState = { ...currentState, diagnostic: probe.diagnostic };
       }
     }
 
@@ -162,8 +295,8 @@
   document.getElementById('btn-toggle-settings').addEventListener('click', () => {
     const drawer = document.getElementById('settings-drawer');
     const btn = document.getElementById('btn-toggle-settings');
-    const open = drawer.classList.toggle('hidden');
-    btn.classList.toggle('active', !open);
+    const hidden = drawer.classList.toggle('hidden');
+    btn.classList.toggle('active', !hidden);
   });
 
   function syncAdvancedActionLabel() {
@@ -224,6 +357,51 @@
     await refreshAll();
   });
 
+  document.getElementById('btn-protect-current').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-protect-current');
+    btn.disabled = true;
+    await sendMsg({ action: 'toggleCurrentDomainProtection' });
+    await refreshAll();
+    btn.disabled = false;
+  });
+
+  document.getElementById('btn-toggle-protect-panel').addEventListener('click', () => {
+    protectPanelOpen = !protectPanelOpen;
+    document.getElementById('lbl-protect-error').classList.add('hidden');
+    renderDomainProtection();
+    if (protectPanelOpen) {
+      document.getElementById('inp-protect-domain').focus();
+    }
+  });
+
+  async function submitProtectedDomain() {
+    const input = document.getElementById('inp-protect-domain');
+    const errEl = document.getElementById('lbl-protect-error');
+    const L = I18N.getDict(currentLang);
+    const raw = input.value.trim();
+    if (!raw) return;
+    const res = await sendMsg({ action: 'addBlockedDomain', domain: raw });
+    if (!res || !res.ok) {
+      errEl.textContent = L.protectInvalidHint;
+      errEl.classList.remove('hidden');
+      return;
+    }
+    errEl.classList.add('hidden');
+    input.value = '';
+    await refreshAll();
+  }
+
+  document.getElementById('btn-add-protect-domain').addEventListener('click', () => {
+    void submitProtectedDomain();
+  });
+
+  document.getElementById('inp-protect-domain').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void submitProtectedDomain();
+    }
+  });
+
   document.getElementById('btn-popup-guide').addEventListener('click', async () => {
     await sendMsg({ action: 'openOnboarding' });
     window.close();
@@ -256,6 +434,33 @@
       btn.textContent = L.btnCopyCmd;
       btn.classList.remove('btn-copied');
     }, 1800);
+  });
+
+  document.getElementById('btn-diag-action').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-diag-action');
+    const heal = btn.dataset.heal || '';
+    const L = I18N.getDict(currentLang);
+    if (heal === 'open_settings') {
+      const drawer = document.getElementById('settings-drawer');
+      const toggleBtn = document.getElementById('btn-toggle-settings');
+      const adv = document.getElementById('advanced-settings');
+      drawer.classList.remove('hidden');
+      toggleBtn.classList.add('active');
+      if (adv) adv.open = true;
+      syncAdvancedActionLabel();
+      document.getElementById('inp-port').focus();
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = L.statusConnecting;
+    if (heal === 'clear_token') {
+      await sendMsg({ action: 'clearTokenAndReconnect' });
+    } else if (heal === 'switch_default_port') {
+      await sendMsg({ action: 'switchToDefaultPortAndReconnect' });
+    }
+    await new Promise((r) => setTimeout(r, 350));
+    await refreshAll();
+    btn.disabled = false;
   });
 
   document.getElementById('btn-reconnect').addEventListener('click', async () => {

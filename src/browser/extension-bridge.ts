@@ -33,6 +33,7 @@ export interface ExtensionBridgeStatus {
   extensionVersion?: string;
   allowAiControl: boolean;
   managedTabs: ManagedExtensionTab[];
+  protectedDomainCount?: number;
   lastHeartbeatAt?: string;
   consoleUrl?: string;
 }
@@ -224,6 +225,7 @@ export class ExtensionBridgeServer {
   private extensionVersion?: string;
   private allowAiControl = true;
   private managedTabs: ManagedExtensionTab[] = [];
+  private protectedDomainCount = 0;
   private lastHeartbeatAt?: string;
 
   private commandCounter = 0;
@@ -260,6 +262,7 @@ export class ExtensionBridgeServer {
       extensionVersion: this.extensionVersion,
       allowAiControl: this.allowAiControl,
       managedTabs: this.managedTabs.map((t) => ({ ...t })),
+      protectedDomainCount: this.protectedDomainCount,
       lastHeartbeatAt: this.lastHeartbeatAt,
       consoleUrl: this.consoleUrl,
     };
@@ -398,6 +401,9 @@ export class ExtensionBridgeServer {
             attachedAt: typeof item.attachedAt === 'string' ? item.attachedAt : undefined,
           }))
           .filter((item) => Number.isInteger(item.tabId));
+      }
+      if (typeof msg.protectedDomainCount === 'number' && Number.isFinite(msg.protectedDomainCount)) {
+        this.protectedDomainCount = Math.max(0, Math.floor(msg.protectedDomainCount));
       }
       this.lastHeartbeatAt = nowIso;
       if (type === 'hello') {
@@ -606,6 +612,7 @@ export class ExtensionBridgeServer {
             extensionVersion: this.extensionVersion,
             allowAiControl: this.allowAiControl,
             managedTabCount: this.managedTabs.length,
+            protectedDomainCount: this.protectedDomainCount,
             consoleUrl: this.consoleUrl,
           },
           auth.corsOrigin
@@ -755,6 +762,8 @@ export async function probeExtensionBridge(
       extensionVersion: typeof data.extensionVersion === 'string' ? data.extensionVersion : undefined,
       allowAiControl: data.allowAiControl !== false,
       managedTabs: Array.isArray(data.managedTabs) ? data.managedTabs : [],
+      protectedDomainCount:
+        typeof data.protectedDomainCount === 'number' ? data.protectedDomainCount : undefined,
       lastHeartbeatAt: typeof data.lastHeartbeatAt === 'string' ? data.lastHeartbeatAt : undefined,
       consoleUrl: typeof data.consoleUrl === 'string' ? data.consoleUrl : undefined,
     };

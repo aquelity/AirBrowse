@@ -1,11 +1,12 @@
 const DEFAULT_PORT = 19384;
-const EXTENSION_VERSION = chrome.runtime.getManifest().version || '0.5.0';
+const EXTENSION_VERSION = chrome.runtime.getManifest().version || '1.0.0';
 
 let settings = {
   port: DEFAULT_PORT,
   token: '',
   lang: '',
   allowAiControl: true,
+  blockedDomains: [],
 };
 
 let ws = null;
@@ -17,6 +18,10 @@ let reconnectTimer = null;
 let heartbeatTimer = null;
 let reconnectAttempt = 0;
 let connectInFlight = false;
+let lastDiagnostic = {
+  code: 'bridge_offline',
+  port: DEFAULT_PORT,
+};
 
 // Map<tabId, { tabId, title, url, attachedAt }>
 const managedTabs = new Map();
@@ -26,8 +31,66 @@ function isAttachableUrl(url) {
   return url.startsWith('http://') || url.startsWith('https://');
 }
 
-function getBridgeHttpBase() {
-  return `http://127.0.0.1:${settings.port || DEFAULT_PORT}`;
+function normalizeDomainPattern(raw) {
+  if (typeof raw !== 'string') return '';
+  let value = raw.trim().toLowerCase();
+  if (!value) return '';
+  // Strip protocol if user pasted a full URL
+  value = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  // Strip path, query, hash
+  value = value.split(/[/?#]/)[0];
+  // Strip userinfo if any
+  const atIdx = value.lastIndexOf('@');
+  if (atIdx >= 0) value = value.slice(atIdx + 1);
+  // Strip port
+  value = value.replace(/:\d+$/, '');
+  // Strip leading wildcard / dots and trailing dots
+  value = value.replace(/^\*+\.?/, '').replace(/^\.+/, '').replace(/\.+$/, '');
+  if (!value || value.length > 253) return '';
+  if (value === 'localhost') return value;
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(value)) {
+    return '';
+  }
+  return value;
+}
+
+function normalizeDomainList(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const norm = normalizeDomainPattern(item);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+function extractHostname(url) {
+  if (!isAttachableUrl(url)) return '';
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+function isUrlProtected(url, blockedDomains = settings.blockedDomains) {
+  const host = extractHostname(url);
+  if (!host || !Array.isArray(blockedDomains) || blockedDomains.length === 0) return null;
+  for (const domain of blockedDomains) {
+    if (host === domain || host.endsWith(`.${domain}`)) {
+      return domain;
+    }
+  }
+  return null;
+}
+
+function getBridgeHttpBase(portOverride) {
+  const targetPort = portOverride || settings.port || DEFAULT_PORT;
+  return `http://127.0.0.1:${targetPort}`;
 }
 
 function getBridgeWsUrl() {
@@ -38,11 +101,13 @@ function getBridgeWsUrl() {
   return base;
 }
 
-function getAuthHeaders() {
+function getAuthHeaders(includeToken = true) {
   const headers = { Accept: 'application/json' };
-  const activeToken = (settings.token && settings.token.trim()) || sessionToken;
-  if (activeToken) {
-    headers['X-AirBrowse-Bridge-Token'] = activeToken;
+  if (includeToken) {
+    const activeToken = (settings.token && settings.token.trim()) || sessionToken;
+    if (activeToken) {
+      headers['X-AirBrowse-Bridge-Token'] = activeToken;
+    }
   }
   return headers;
 }
@@ -55,6 +120,7 @@ function broadcastBridgeState() {
       version: bridgeVersion,
       port: settings.port,
       consoleUrl,
+      diagnostic: lastDiagnostic,
     }).catch(() => {});
   } catch {
     // Ignore if no extension page is listening
@@ -156,6 +222,7 @@ function pushStateToBridge() {
     extensionVersion: EXTENSION_VERSION,
     allowAiControl: settings.allowAiControl,
     managedTabs: serializeManagedTabs(),
+    protectedDomainCount: settings.blockedDomains.length,
   });
   updateBadge();
 }
@@ -166,6 +233,7 @@ async function loadSettings() {
     'bridgeToken',
     'lang',
     'allowAiControl',
+    'blockedDomains',
   ]);
   const parsedPort = Number(stored.bridgePort);
   settings = {
@@ -173,6 +241,7 @@ async function loadSettings() {
     token: typeof stored.bridgeToken === 'string' ? stored.bridgeToken : '',
     lang: typeof stored.lang === 'string' ? stored.lang : '',
     allowAiControl: stored.allowAiControl !== false,
+    blockedDomains: normalizeDomainList(stored.blockedDomains),
   };
   return settings;
 }
@@ -186,6 +255,9 @@ async function saveSettings(patch) {
   if (typeof patch.token === 'string') next.token = patch.token.trim();
   if (typeof patch.lang === 'string') next.lang = patch.lang;
   if (typeof patch.allowAiControl === 'boolean') next.allowAiControl = patch.allowAiControl;
+  if (Array.isArray(patch.blockedDomains)) {
+    next.blockedDomains = normalizeDomainList(patch.blockedDomains);
+  }
 
   settings = next;
   await chrome.storage.local.set({
@@ -193,9 +265,18 @@ async function saveSettings(patch) {
     bridgeToken: settings.token,
     lang: settings.lang,
     allowAiControl: settings.allowAiControl,
+    blockedDomains: settings.blockedDomains,
   });
   pushStateToBridge();
   return settings;
+}
+
+async function detachProtectedManagedTabs() {
+  for (const [tabId, entry] of Array.from(managedTabs.entries())) {
+    if (isUrlProtected(entry.url, settings.blockedDomains)) {
+      await detachTab(tabId);
+    }
+  }
 }
 
 async function attachTab(tabId) {
@@ -203,6 +284,10 @@ async function attachTab(tabId) {
   const effectiveUrl = (tab && (tab.url || tab.pendingUrl)) || '';
   if (!tab || !isAttachableUrl(effectiveUrl)) {
     throw new Error('Only http:// and https:// tabs can be controlled by AI.');
+  }
+  const protectedMatch = isUrlProtected(effectiveUrl, settings.blockedDomains);
+  if (protectedMatch) {
+    throw new Error(`Protected domain (${protectedMatch}): AI control is blocked by your AirBrowse extension.`);
   }
   if (!managedTabs.has(tabId)) {
     await chrome.debugger.attach({ tabId }, '1.3');
@@ -277,7 +362,11 @@ async function handleBridgeCommand(msg) {
   try {
     let result;
     if (method === 'listTabs') {
-      result = { allowAiControl: settings.allowAiControl, managedTabs: serializeManagedTabs() };
+      result = {
+        allowAiControl: settings.allowAiControl,
+        managedTabs: serializeManagedTabs(),
+        protectedDomainCount: settings.blockedDomains.length,
+      };
     } else if (method === 'attachTab') {
       const targetTabId = Number(params.tabId);
       if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
@@ -294,6 +383,10 @@ async function handleBridgeCommand(msg) {
       if (url !== 'about:blank' && !isAttachableUrl(url)) {
         throw new Error('Blocked non-HTTP(S) URL');
       }
+      const blockedMatch = url !== 'about:blank' ? isUrlProtected(url, settings.blockedDomains) : null;
+      if (blockedMatch) {
+        throw new Error(`Protected domain (${blockedMatch}): AI cannot open or control this site.`);
+      }
       const timeoutMs = typeof params.timeoutMs === 'number' ? params.timeoutMs : 15000;
       const created = await chrome.tabs.create({ url, active: params.active !== false });
       if (created.id === undefined) {
@@ -303,6 +396,11 @@ async function handleBridgeCommand(msg) {
       if (isAttachableUrl(url)) {
         const loaded = await waitForTabLoad(created.id, timeoutMs);
         if (loaded) latest = loaded;
+        const redirectedUrl = latest.url || latest.pendingUrl || url;
+        const redirectedMatch = isUrlProtected(redirectedUrl, settings.blockedDomains);
+        if (redirectedMatch) {
+          throw new Error(`Protected domain (${redirectedMatch}): AI control was blocked after redirect.`);
+        }
         await attachTab(created.id);
       }
       const finalUrl = latest.url || latest.pendingUrl || url;
@@ -322,6 +420,10 @@ async function handleBridgeCommand(msg) {
       if (!Number.isInteger(targetTabId) || !isAttachableUrl(url)) {
         throw new Error('Valid tabId and HTTP(S) url are required for navigateTab');
       }
+      const blockedMatch = isUrlProtected(url, settings.blockedDomains);
+      if (blockedMatch) {
+        throw new Error(`Protected domain (${blockedMatch}): AI cannot navigate to this site.`);
+      }
       if (!managedTabs.has(targetTabId)) {
         if (!settings.allowAiControl) {
           throw new Error('Tab is not attached and global AI control is off');
@@ -333,6 +435,11 @@ async function handleBridgeCommand(msg) {
       const loaded = await waitForTabLoad(targetTabId, timeoutMs);
       const finalUrl = (loaded && (loaded.url || loaded.pendingUrl)) || url;
       const finalTitle = (loaded && loaded.title) || '';
+      const redirectedMatch = isUrlProtected(finalUrl, settings.blockedDomains);
+      if (redirectedMatch) {
+        await detachTab(targetTabId);
+        throw new Error(`Protected domain (${redirectedMatch}): AI was detached after redirect.`);
+      }
       if (managedTabs.has(targetTabId)) {
         managedTabs.set(targetTabId, {
           ...managedTabs.get(targetTabId),
@@ -372,7 +479,14 @@ async function handleBridgeCommand(msg) {
       if (!Number.isInteger(targetTabId) || !cdpMethod) {
         throw new Error('tabId and method are required for cdpCommand');
       }
-      if (!managedTabs.has(targetTabId)) {
+      const existing = managedTabs.get(targetTabId);
+      if (existing) {
+        const protectedMatch = isUrlProtected(existing.url, settings.blockedDomains);
+        if (protectedMatch) {
+          await detachTab(targetTabId);
+          throw new Error(`Protected domain (${protectedMatch}): AI control was detached.`);
+        }
+      } else {
         if (!settings.allowAiControl) {
           throw new Error('Tab is not attached and global AI control is off');
         }
@@ -421,29 +535,99 @@ function scheduleReconnect() {
   }, delayMs);
 }
 
-async function checkBridgeHealthOnce(timeoutMs = 1500) {
+async function probeSinglePort(port, includeToken, timeoutMs = 1500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     // POST ensures Chromium attaches the chrome-extension:// Origin header
-    const res = await fetch(`${getBridgeHttpBase()}/health`, {
+    const res = await fetch(`${getBridgeHttpBase(port)}/health`, {
       method: 'POST',
-      headers: getAuthHeaders(),
+      headers: getAuthHeaders(includeToken),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data && data.ok) {
-      if (typeof data.version === 'string') bridgeVersion = data.version;
-      if (typeof data.consoleUrl === 'string' && data.consoleUrl) consoleUrl = data.consoleUrl;
-      return data;
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
     }
-    return null;
+    return { reachable: true, status: res.status, ok: res.ok, data };
   } catch {
-    return null;
+    return { reachable: false, status: 0, ok: false, data: null };
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function diagnoseBridgeHealth(timeoutMs = 1500) {
+  const port = settings.port || DEFAULT_PORT;
+  const primary = await probeSinglePort(port, true, timeoutMs);
+
+  if (primary.reachable) {
+    if (primary.ok && primary.data && primary.data.ok && primary.data.service === 'airbrowse-bridge') {
+      if (typeof primary.data.version === 'string') bridgeVersion = primary.data.version;
+      if (typeof primary.data.consoleUrl === 'string' && primary.data.consoleUrl) {
+        consoleUrl = primary.data.consoleUrl;
+      }
+      lastDiagnostic = {
+        code: 'connected',
+        port,
+        version: bridgeVersion,
+      };
+      return { ok: true, data: primary.data, diagnostic: lastDiagnostic };
+    }
+
+    const errText = primary.data && typeof primary.data.error === 'string' ? primary.data.error : '';
+    if (
+      primary.status === 403 &&
+      (/Invalid pairing token/i.test(errText) || Boolean(settings.token && settings.token.trim()))
+    ) {
+      lastDiagnostic = {
+        code: 'token_mismatch',
+        port,
+        hasManualToken: Boolean(settings.token && settings.token.trim()),
+      };
+      return { ok: false, data: null, diagnostic: lastDiagnostic };
+    }
+
+    lastDiagnostic = {
+      code: 'port_conflict',
+      port,
+      httpStatus: primary.status,
+    };
+    return { ok: false, data: null, diagnostic: lastDiagnostic };
+  }
+
+  // Primary port unreachable; if user configured a custom port, check if AirBrowse is running on default 19384
+  if (port !== DEFAULT_PORT) {
+    const fallback = await probeSinglePort(DEFAULT_PORT, false, Math.min(timeoutMs, 1000));
+    if (
+      fallback.reachable &&
+      fallback.ok &&
+      fallback.data &&
+      fallback.data.ok &&
+      fallback.data.service === 'airbrowse-bridge'
+    ) {
+      lastDiagnostic = {
+        code: 'wrong_port_found_default',
+        port,
+        suggestedPort: DEFAULT_PORT,
+        version: typeof fallback.data.version === 'string' ? fallback.data.version : '',
+      };
+      return { ok: false, data: null, diagnostic: lastDiagnostic };
+    }
+  }
+
+  lastDiagnostic = {
+    code: 'bridge_offline',
+    port,
+  };
+  return { ok: false, data: null, diagnostic: lastDiagnostic };
+}
+
+async function checkBridgeHealthOnce(timeoutMs = 1500) {
+  const result = await diagnoseBridgeHealth(timeoutMs);
+  return result.ok ? result.data : null;
 }
 
 function openWebSocket() {
@@ -459,11 +643,17 @@ function openWebSocket() {
       if (ws !== socket) return;
       connected = true;
       reconnectAttempt = 0;
+      lastDiagnostic = {
+        code: 'connected',
+        port: settings.port,
+        version: bridgeVersion,
+      };
       sendWsMessage({
         type: 'hello',
         extensionVersion: EXTENSION_VERSION,
         allowAiControl: settings.allowAiControl,
         managedTabs: serializeManagedTabs(),
+        protectedDomainCount: settings.blockedDomains.length,
       });
       updateBadge();
       heartbeatTimer = setInterval(() => {
@@ -547,10 +737,10 @@ async function connectBridge(forceReset = false) {
 }
 
 async function probeBridgeHealth() {
-  const data = await checkBridgeHealthOnce();
-  if (data) {
+  const diag = await diagnoseBridgeHealth();
+  if (diag.ok && diag.data) {
     if (!connected) openWebSocket();
-    return { ok: true, ...data };
+    return { ok: true, ...diag.data, diagnostic: diag.diagnostic };
   }
   if (connected && ws && ws.readyState === WebSocket.OPEN) {
     return {
@@ -560,9 +750,10 @@ async function probeBridgeHealth() {
       port: settings.port,
       connected: true,
       consoleUrl,
+      diagnostic: { code: 'connected', port: settings.port, version: bridgeVersion },
     };
   }
-  return { ok: false, port: settings.port };
+  return { ok: false, port: settings.port, diagnostic: diag.diagnostic };
 }
 
 async function fetchTodayStats() {
@@ -610,12 +801,17 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (!managedTabs.has(tabId)) return;
+  const nextUrl = (tab && (tab.url || tab.pendingUrl)) || changeInfo.url || '';
+  if (nextUrl && isUrlProtected(nextUrl, settings.blockedDomains)) {
+    void detachTab(tabId);
+    return;
+  }
   if (changeInfo.title || changeInfo.url) {
     const entry = managedTabs.get(tabId);
     managedTabs.set(tabId, {
       ...entry,
       title: tab.title || entry.title,
-      url: tab.url || entry.url,
+      url: nextUrl || entry.url,
     });
     pushStateToBridge();
   }
@@ -637,19 +833,28 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (action === 'getState') {
       const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const activeTabId = activeTab && activeTab.id !== undefined ? activeTab.id : null;
-      const activeTabAttachable = Boolean(activeTab && isAttachableUrl(activeTab.url));
+      const activeUrl = (activeTab && activeTab.url) || '';
+      const activeTabAttachable = Boolean(activeTab && isAttachableUrl(activeUrl));
       const activeTabManaged = activeTabId !== null && managedTabs.has(activeTabId);
+      const activeHost = extractHostname(activeUrl);
+      const activeProtectedDomain = isUrlProtected(activeUrl, settings.blockedDomains);
       sendResponse({
         connected,
         bridgeVersion,
         consoleUrl,
         settings,
+        blockedDomains: settings.blockedDomains,
+        diagnostic: connected
+          ? { code: 'connected', port: settings.port, version: bridgeVersion }
+          : lastDiagnostic,
         managedTabs: serializeManagedTabs(),
         activeTab: activeTab
           ? {
               tabId: activeTabId,
               title: activeTab.title || '',
-              url: activeTab.url || '',
+              url: activeUrl,
+              host: activeHost,
+              protectedDomain: activeProtectedDomain,
               attachable: activeTabAttachable,
               managed: activeTabManaged,
             }
@@ -677,6 +882,86 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         connectBridge(true);
       }
       sendResponse({ ok: true, settings: updated });
+      return;
+    }
+
+    if (action === 'clearTokenAndReconnect') {
+      sessionToken = '';
+      await saveSettings({ token: '' });
+      reconnectAttempt = 0;
+      const health = await connectBridge(true);
+      sendResponse({
+        ok: Boolean(health),
+        connected: Boolean(connected || health),
+        diagnostic: lastDiagnostic,
+      });
+      return;
+    }
+
+    if (action === 'switchToDefaultPortAndReconnect') {
+      await saveSettings({ port: DEFAULT_PORT });
+      reconnectAttempt = 0;
+      const health = await connectBridge(true);
+      sendResponse({
+        ok: Boolean(health),
+        connected: Boolean(connected || health),
+        diagnostic: lastDiagnostic,
+      });
+      return;
+    }
+
+    if (action === 'addBlockedDomain') {
+      const norm = normalizeDomainPattern(msg.domain);
+      if (!norm) {
+        sendResponse({ ok: false, error: 'Invalid domain' });
+        return;
+      }
+      const nextList = normalizeDomainList([...settings.blockedDomains, norm]);
+      await saveSettings({ blockedDomains: nextList });
+      await detachProtectedManagedTabs();
+      sendResponse({ ok: true, domain: norm, blockedDomains: settings.blockedDomains });
+      return;
+    }
+
+    if (action === 'removeBlockedDomain') {
+      const target = normalizeDomainPattern(msg.domain);
+      const nextList = settings.blockedDomains.filter((d) => d !== target);
+      await saveSettings({ blockedDomains: nextList });
+      sendResponse({ ok: true, blockedDomains: settings.blockedDomains });
+      return;
+    }
+
+    if (action === 'toggleCurrentDomainProtection') {
+      const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const activeUrl = (activeTab && activeTab.url) || '';
+      const host = extractHostname(activeUrl);
+      if (!host) {
+        sendResponse({ ok: false, error: 'Current page has no protectable domain' });
+        return;
+      }
+      const matched = isUrlProtected(activeUrl, settings.blockedDomains);
+      if (matched) {
+        const nextList = settings.blockedDomains.filter(
+          (d) => d !== matched && d !== host
+        );
+        await saveSettings({ blockedDomains: nextList });
+        sendResponse({
+          ok: true,
+          host,
+          protected: false,
+          blockedDomains: settings.blockedDomains,
+        });
+      } else {
+        const nextList = normalizeDomainList([...settings.blockedDomains, host]);
+        await saveSettings({ blockedDomains: nextList });
+        await detachProtectedManagedTabs();
+        sendResponse({
+          ok: true,
+          host,
+          protected: true,
+          blockedDomains: settings.blockedDomains,
+        });
+      }
       return;
     }
 
@@ -714,6 +999,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       sendResponse({
         ok: Boolean(health),
         connected: Boolean(connected || health),
+        diagnostic: lastDiagnostic,
         health: health ? { ok: true, ...health } : { ok: false, port: settings.port },
       });
       return;

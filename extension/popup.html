@@ -104,6 +104,26 @@
         </label>
       </div>
 
+      <!-- Lightweight Domain Protection Row -->
+      <div class="control-row protect-row">
+        <div class="control-copy">
+          <div class="toggle-title" id="lbl-protect-title"></div>
+          <div class="toggle-sub" id="lbl-protect-sub"></div>
+        </div>
+        <div class="protect-actions">
+          <button class="pill-btn hidden" id="btn-protect-current" type="button"></button>
+          <button class="link-action protect-manage-btn" id="btn-toggle-protect-panel" type="button"></button>
+        </div>
+      </div>
+      <div class="protect-panel hidden" id="protect-panel">
+        <div class="protect-add-row">
+          <input class="input mono" id="inp-protect-domain" type="text" autocomplete="off" />
+          <button class="btn btn-primary protect-add-btn" id="btn-add-protect-domain" type="button"></button>
+        </div>
+        <div class="protect-error hidden" id="lbl-protect-error"></div>
+        <div class="protect-list" id="protect-domain-list"></div>
+      </div>
+
       <!-- Product Guide Row -->
       <button class="control-row control-row-link" id="btn-popup-guide" type="button">
         <div class="control-copy">
@@ -128,11 +148,19 @@
 
     <!-- Disconnected View -->
     <section class="offline-section hidden" id="view-disconnected">
-      <div class="offline-title" id="lbl-offline-title"></div>
-      <p class="offline-desc" id="lbl-offline-desc"></p>
-      <div class="cmd-box">
-        <code>npx -y @aquelity/airbrowse@latest start</code>
-        <button class="btn" id="btn-copy-cmd" type="button" style="padding:4px 8px;font-size:11px;"></button>
+      <div class="diag-banner hidden" id="diag-banner">
+        <div class="diag-title" id="lbl-diag-title"></div>
+        <p class="diag-desc" id="lbl-diag-desc"></p>
+        <button class="btn btn-primary btn-full" id="btn-diag-action" type="button"></button>
+      </div>
+      <div id="offline-default-box">
+        <div class="offline-title" id="lbl-offline-title"></div>
+        <p class="offline-desc" id="lbl-offline-desc"></p>
+        <div class="cmd-box">
+          <code>npx -y @aquelity/airbrowse@latest start</code>
+          <button class="btn" id="btn-copy-cmd" type="button" style="padding:4px 8px;font-size:11px;"></button>
+        </div>
+        <div class="offline-target mono" id="lbl-offline-target"></div>
       </div>
       <div class="offline-actions">
         <button class="btn btn-primary" id="btn-reconnect" type="button"></button>

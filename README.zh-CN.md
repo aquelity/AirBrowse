@@ -58,7 +58,7 @@ npx -y @aquelity/airbrowse@latest start
 ```
 
 1. **打开本地控制台**：命令会自动创建桌面 **AirBrowse Console** 图标并打开独立窗口。
-2. **选择模式 & 一键接入**：按需切换「托管浏览器」或「扩展连接模式」（127.0.0.1 纯本地直连、弹窗实时看省下的 tokens、支持全局暂停与单页一键断开）；在「参数配置」粘贴免费判断模型 Key（或走免密钥模式），在「MCP 接入」一键接入 **Claude Code、Codex、Cursor、Windsurf、Cline、Roo Code 与 VS Code Copilot** 并写入引导规则。
+2. **选择模式 & 一键接入**：按需切换「托管浏览器」或「扩展连接模式」（127.0.0.1 纯本地直连，支持 [Chrome 应用商店](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng)一键安装或本地目录备用加载、弹窗实时看省下的 tokens、支持全局暂停与单页一键断开）；在「参数配置」粘贴免费判断模型 Key（或走免密钥模式），在「MCP 接入」一键接入 **Claude Code、Codex、Cursor、Windsurf、Cline、Roo Code 与 VS Code Copilot** 并写入引导规则。
 3. **直接下达网页任务**：照常让 AI 读页、填表、联调或按需局部截图（`browser_read(mode="screenshot")`），在控制台或扩展弹窗实时查看省下的 tokens 与压缩漏斗。
 
 > 需要纯终端向导（`airbrowse init`）、手动 JSON/TOML 配置、从源码构建、Chrome 扩展安装或免费 Key 申请步骤？见 **[安装与配置指南](docs/installation.zh-CN.md)**。
@@ -157,8 +157,13 @@ AirBrowse 底层同样基于 `playwright-core`，与 Playwright MCP 并不互斥
 
 ## 版本里程碑
 
-从核心蒸馏引擎到 `v1.0.0` 日常浏览器直连，AirBrowse 每个版本都围绕“更省 tokens、更快执行、更低门槛”持续打磨：
+从核心蒸馏引擎到 `v1.1.0` 日常浏览器直连，AirBrowse 每个版本都围绕“更省 tokens、更快执行、更低门槛”持续打磨：
 
+- **`v1.1.0` · Chrome 商店一键安装、扩展自愈诊断与域名保护**：
+  - **Chrome 应用商店一键安装**：控制台扩展模式新增 [Chrome 应用商店](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng)一键安装主入口，并保留本地扩展目录手动加载作为备用方式。
+  - **扩展连接自愈与新手零摩擦引导**：断连时自动识别旧配对 Token 不匹配、自定义端口偏移或本地端口占用并支持一键自愈；弹窗新增「产品说明与上手引导」直达入口，首次安装引导页始终展示工作原理总览。
+  - **轻量域名保护**：支持在扩展弹窗一键保护当前站点或维护受保护域名清单，禁止 AI 打开、跳转或接管网银、邮箱等敏感网站；托管标签页一旦进入受保护域名即自动断开。
+  - **控制台与分享图打磨**：第二阶段分流明细默认收拢并保留直通占比，统一 `tokens` 与「判断型 AI」口径，补齐导出 PNG 分享图双漏斗标签与首屏成本锚点。
 - **`v1.0.0` · 纯本地 Chrome 扩展与视觉按需补位**：
   - **接管已登录日常浏览器**：通过 `127.0.0.1` 本地回环直连 Chrome 扩展，零云端中转、极简权限，直接在日常标签页执行任务；弹窗实时查看累计与今日节省的 tokens，支持全局暂停与单页一键断开。
   - **按需局部截图**：`browser_read(mode="screenshot")` 支持按需截取局部或整页 JPEG，只在需要确认画面时才消耗视觉上下文。

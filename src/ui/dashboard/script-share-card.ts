@@ -226,14 +226,22 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         ctx.fillStyle = '#34d399';
         ctx.fillText(heroUnit, hx + 18 + numW, hy + 90);
       }
+      const savedTokShare = Math.max(0, Number(s.estimatedSavedMainTokens) || 0);
+      const estAmtShare = (savedTokShare / 1000000) * (isZh ? 21 : 3);
       ctx.fillStyle = '#34d399';
       ctx.font = '600 12.5px ' + fontMono;
-      ctx.fillText('tokens', hx + 18, hy + 130);
+      ctx.fillText('tokens', hx + 18, hy + 114);
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '500 11.5px ' + fontSans;
+      ctx.font = '500 11px ' + fontSans;
       ctx.textAlign = 'right';
-      ctx.fillText(isZh ? '● 实时同步' : '● Live Sync', hx + leftW - 16, hy + 130);
+      ctx.fillText(isZh ? '● 实时同步' : '● Live Sync', hx + leftW - 16, hy + 114);
       ctx.textAlign = 'left';
+      if (savedTokShare > 0) {
+        const anchorText = estAmtShare < 0.01 ? L.heroCostAnchorSmall : L.heroCostAnchor(estAmtShare.toFixed(2));
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+        ctx.font = '500 11px ' + fontSans;
+        ctx.fillText(fitText(anchorText, leftW - 34, '500 11px ' + fontSans), hx + 18, hy + 136);
+      }
 
       // Hairline vertical dividers between the 3 pillars
       [1, 2].forEach((pi) => {

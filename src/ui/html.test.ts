@@ -152,6 +152,8 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('id="bmode-extension"');
     expect(html).toContain('id="extension-mode-panel"');
     expect(html).toContain('id="inp-bridge-port"');
+    expect(html).toContain('id="btn-install-ext-store"');
+    expect(html).toContain('https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng');
     expect(html).toContain('id="btn-open-ext-folder"');
     expect(html).toContain('/api/extension/status');
     expect(html).toContain('/api/extension/open-folder');
@@ -219,5 +221,24 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('存疑交回主 AI');
     expect(html).toContain('127.0.0.1');
     expect(html).not.toContain('AirBrowse 工作原理');
+  });
+
+  it('defines all PNG share-card funnel i18n keys and keeps Hero cost anchor + tokens wording unified', () => {
+    for (const key of [
+      'funnelLeftTitle',
+      'funnelRightTitle',
+      'funnelRawLbl',
+      'funnelFinalLbl',
+      'funnelFinalLblTwoLayer',
+      'funnelCallsLbl',
+    ]) {
+      expect(html).toContain(`${key}:`);
+    }
+    expect(html).toContain('L.heroCostAnchor(estAmtShare.toFixed(2))');
+    expect(html).toContain('分流明细 · 直通 ');
+    expect(html).toContain('判断型 AI');
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
   });
 });

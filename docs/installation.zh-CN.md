@@ -134,7 +134,7 @@ codex mcp add airbrowse -- node /path/to/AirBrowse/dist/index.js
 除默认的「托管浏览器」模式与 `cdpUrl` 外，AirBrowse 支持 **100% 本地伴侣扩展模式**（仅通过 `127.0.0.1:19384` 与本机通信，零云端、最小权限），免开远程调试端口即可直接操作你日常已登录的 Chrome 标签页：
 
 1. 打开 `airbrowse start` 控制台 → 进入「参数配置」→ 将浏览器模式切换为 **伴侣扩展模式（Extension）**；
-2. 在控制台或 GitHub Release 下载伴侣扩展包并解压（源码构建可运行 `pnpm run pack:extension`），打开 Chrome `chrome://extensions/` 开启「开发者模式」→ 点击「加载已解压的扩展程序」选中扩展目录；
+2. **推荐**：前往 **[Chrome 应用商店](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng)** 一键安装。*（备用方式，若无法访问商店：在控制台或 GitHub Release 下载伴侣扩展包并解压，源码构建可运行 `pnpm run pack:extension`，打开 `chrome://extensions/` 开启「开发者模式」→ 点击「加载已解压的扩展程序」选中扩展目录。）*
 3. 浏览器右上角点击 AirBrowse 图标确认显示已连接本机桥接，即可在日常标签页上直接使用。
 
 ## 全局 / 项目引导规则（`CLAUDE.md` / `AGENTS.md`）

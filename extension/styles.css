@@ -731,9 +731,147 @@ body.popup-body {
   text-decoration: underline;
 }
 
-/* Disconnected Section */
+/* Domain Protection Row & Collapsible Manager */
+.protect-row {
+  gap: 8px;
+}
+
+.protect-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pill-btn {
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--chip);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pill-btn:hover:not(:disabled) {
+  background: var(--inset-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.pill-btn.is-active {
+  background: var(--emerald-soft);
+  color: var(--emerald-ink);
+}
+
+.protect-manage-btn {
+  font-size: 11.5px;
+}
+
+.toggle-sub.is-protected {
+  color: var(--emerald-ink);
+  font-weight: 550;
+}
+
+.protect-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  background: var(--inset-bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.protect-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.protect-add-btn {
+  padding: 6px 11px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.protect-error {
+  font-size: 11px;
+  color: var(--danger);
+}
+
+.protect-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.protect-empty {
+  font-size: 11px;
+  color: var(--text-3);
+  line-height: 1.45;
+}
+
+.protect-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--pop-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.protect-chip-rm {
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 1px;
+  cursor: pointer;
+}
+
+.protect-chip-rm:hover {
+  color: var(--danger);
+}
+
+/* Disconnected Section & Diagnostic Banner */
 .offline-section {
   padding: 16px;
+}
+
+.diag-banner {
+  padding: 11px 12px;
+  border-radius: var(--r-md);
+  background: var(--amber-soft);
+  box-shadow: inset 0 0 0 1px rgba(194, 106, 18, 0.24);
+  margin-bottom: 12px;
+}
+
+.diag-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--amber-ink);
+  margin: 0 0 4px;
+}
+
+.diag-desc {
+  font-size: 11.5px;
+  color: var(--ink);
+  opacity: 0.85;
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+
+.offline-target {
+  font-size: 11px;
+  color: var(--text-3);
+  margin: -4px 0 10px;
 }
 
 .offline-title {

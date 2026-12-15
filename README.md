@@ -58,7 +58,7 @@ npx -y @aquelity/airbrowse@latest start
 ```
 
 1. **Open the local Console**: Creates a desktop **AirBrowse Console** shortcut and launches a standalone window.
-2. **Pick a mode & connect in one click**: Switch between **Managed Browser** and **Extension Mode** (127.0.0.1 local loopback only, live token savings in the popup, global pause & instant tab detach); paste a free decision model API key in **Settings** (or run keyless), then open **MCP Setup** to connect **Claude Code, Codex, Cursor, Windsurf, Cline, Roo Code, and VS Code Copilot** in one click.
+2. **Pick a mode & connect in one click**: Switch between **Managed Browser** and **Extension Mode** (127.0.0.1 local loopback only, install from the [Chrome Web Store](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng) or load locally as fallback, live token savings in the popup, global pause & instant tab detach); paste a free decision model API key in **Settings** (or run keyless), then open **MCP Setup** to connect **Claude Code, Codex, Cursor, Windsurf, Cline, Roo Code, and VS Code Copilot** in one click.
 3. **Run real browser tasks**: Ask your AI to read pages, fill forms, debug dashboards, or capture targeted crops (`browser_read(mode="screenshot")`), and watch tokens saved live in the Console or extension popup.
 
 > Need the terminal wizard (`airbrowse init`), manual JSON/TOML configs, source builds, Chrome extension setup, or free API key instructions? See the **[Installation & Setup Guide](docs/installation.md)**.
@@ -157,8 +157,13 @@ AirBrowse is built on `playwright-core` and complements Playwright MCP: let AirB
 
 ## Release Milestones
 
-From the core distillation engine to `v1.0.0` daily browser control, every release focuses on fewer tokens, faster execution, and zero-friction setup:
+From the core distillation engine to `v1.1.0` daily browser control, every release focuses on fewer tokens, faster execution, and zero-friction setup:
 
+- **`v1.1.0` · Chrome Web Store One-Click Install, Extension Self-Healing & Domain Protection**:
+  - **Chrome Web Store One-Click Install**: Added a one-click [Chrome Web Store](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng) install button in the Console's Extension Mode panel, while keeping the local folder load option as a fallback.
+  - **Self-Healing Diagnostics & Built-In Guide**: Automatically distinguishes stale pairing tokens, wrong bridge ports, and port conflicts in the extension popup with one-click recovery, alongside a dedicated Product Guide entry and always-visible overview.
+  - **Lightweight Domain Protection**: Blocklist sensitive domains (banking, email, internal portals) directly in the extension popup—preventing AI from attaching, opening, or navigating to protected sites and auto-detaching if a managed tab enters one.
+  - **Streamlined Console & Share Card**: Collapsed Stage-2 routing details with inline fast-path percentage, unified `tokens` / Decision AI terminology, and synced Hero cost anchor + funnel labels in exported PNG share cards.
 - **`v1.0.0` · 100% Local Chrome Extension & On-Demand Screenshots**:
   - **Daily Logged-In Browser Mode**: Connects strictly over `127.0.0.1` with minimal permissions and zero cloud relay—run AI workflows directly inside your everyday Chrome tabs, monitor live token savings in the popup, and pause globally or detach any tab in one click.
   - **Targeted JPEG Screenshots**: `browser_read(mode="screenshot")` captures targeted crops or full pages only when visual verification is actually needed.

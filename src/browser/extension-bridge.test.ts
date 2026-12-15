@@ -506,4 +506,48 @@ describe('AB-04 ExtensionBridgeServer & Companion Extension security', () => {
     await sessions.closeSession();
     socket.destroy();
   });
+
+  it('validates extension domain protection helpers and self-healing diagnostic wiring', () => {
+    const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+    const bgSrc = fs.readFileSync(path.join(pkgRoot, 'extension', 'background.js'), 'utf-8');
+
+    // Extract pure domain protection helpers from extension/background.js and verify behavior
+    const helperMatch = bgSrc.match(
+      /function isAttachableUrl[\s\S]*?function isUrlProtected[\s\S]*?\n\}/
+    );
+    expect(helperMatch).not.toBeNull();
+    const helpers = new Function(
+      `${helperMatch![0]}; return { normalizeDomainPattern, normalizeDomainList, extractHostname, isUrlProtected };`
+    )() as {
+      normalizeDomainPattern: (raw: string) => string;
+      normalizeDomainList: (list: string[]) => string[];
+      extractHostname: (url: string) => string;
+      isUrlProtected: (url: string, blocked: string[]) => string | null;
+    };
+
+    expect(helpers.normalizeDomainPattern('https://example.com/docs')).toBe('example.com');
+    expect(helpers.normalizeDomainPattern('*.example.com')).toBe('example.com');
+    expect(helpers.normalizeDomainPattern('localhost:3000')).toBe('localhost');
+    expect(helpers.normalizeDomainPattern('not a domain!!')).toBe('');
+    expect(
+      helpers.normalizeDomainList(['example.com', 'https://example.com/new', 'invalid'])
+    ).toEqual(['example.com']);
+
+    const rules = ['example.com'];
+    expect(helpers.isUrlProtected('https://example.com', rules)).toBe('example.com');
+    expect(helpers.isUrlProtected('https://example.com/docs', rules)).toBe('example.com');
+    expect(helpers.isUrlProtected('https://evil.example', rules)).toBeNull();
+    expect(helpers.isUrlProtected('about:blank', rules)).toBeNull();
+
+    // Verify 4-point enforcement and self-healing diagnostic handlers exist
+    expect(bgSrc).toContain('diagnoseBridgeHealth');
+    expect(bgSrc).toContain("'token_mismatch'");
+    expect(bgSrc).toContain("'wrong_port_found_default'");
+    expect(bgSrc).toContain("'port_conflict'");
+    expect(bgSrc).toContain("action === 'clearTokenAndReconnect'");
+    expect(bgSrc).toContain("action === 'switchToDefaultPortAndReconnect'");
+    expect(bgSrc).toContain("action === 'addBlockedDomain'");
+    expect(bgSrc).toContain("action === 'toggleCurrentDomainProtection'");
+    expect(bgSrc).toContain('protectedDomainCount: settings.blockedDomains.length');
+  });
 });
