@@ -15,6 +15,7 @@
 
   function renderText() {
     const L = I18N.getDict(currentLang);
+    const isConnected = Boolean(detectedHealth && detectedHealth.ok);
     const ver = (detectedHealth && detectedHealth.version) || '1.0.0';
     document.documentElement.lang = currentLang;
 
@@ -23,10 +24,14 @@
     document.getElementById('btn-exist-github').textContent = L.onbGithubLink;
     document.getElementById('btn-switch-lang').textContent = L.onbSwitchLang;
 
-    // Branch A (Store New User)
-    document.getElementById('new-status-badge').textContent = L.statusDisconnected;
-    document.getElementById('new-title').textContent = L.onbNewTitle;
-    document.getElementById('new-subtitle').textContent = L.onbNewSubtitle;
+    // Always-visible Product Overview Hero
+    const statusBadge = document.getElementById('hero-status-badge');
+    statusBadge.className = isConnected ? 'badge badge-green' : 'badge badge-amber';
+    statusBadge.textContent = isConnected
+      ? L.onbExistBadge.replace('{version}', ver)
+      : L.statusDisconnected;
+    document.getElementById('hero-title').textContent = isConnected ? L.onbExistTitle : L.onbNewTitle;
+    document.getElementById('hero-subtitle').textContent = L.onbNewSubtitle;
     document.getElementById('how-title').textContent = L.onbHowTitle;
     document.getElementById('how1-title').textContent = L.onbHow1Title;
     document.getElementById('how1-desc').textContent = L.onbHow1Desc;
@@ -49,10 +54,7 @@
     document.getElementById('step3-title').textContent = L.onbStep3Title;
     document.getElementById('step3-desc').textContent = L.onbStep3Desc;
 
-    // Branch B (Existing User)
-    document.getElementById('exist-badge').textContent = L.onbExistBadge.replace('{version}', ver);
-    document.getElementById('exist-title').textContent = L.onbExistTitle;
-    document.getElementById('exist-subtitle').textContent = L.onbExistSubtitle.replace('{port}', String(bridgePort));
+    // Branch B (Connected Usage Guide)
     document.getElementById('quick1-title').textContent = L.onbQuick1Title;
     document.getElementById('quick1-desc').textContent = L.onbQuick1Desc;
     document.getElementById('quick2-title').textContent = L.onbQuick2Title;
@@ -61,8 +63,8 @@
   }
 
   function showBranch(isConnected) {
-    document.getElementById('branch-new-user').classList.toggle('hidden', isConnected);
-    document.getElementById('branch-existing-user').classList.toggle('hidden', !isConnected);
+    document.getElementById('steps-disconnected').classList.toggle('hidden', isConnected);
+    document.getElementById('steps-connected').classList.toggle('hidden', !isConnected);
   }
 
   async function probeAndUpdate() {

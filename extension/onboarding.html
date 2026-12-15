@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AirBrowse — Setup</title>
+  <title>AirBrowse — Guide</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="onboarding-body">
@@ -22,12 +22,12 @@
       </div>
     </header>
 
-    <!-- Branch A: Local AirBrowse NOT detected (Store New User) -->
-    <main class="hidden" id="branch-new-user">
+    <main>
+      <!-- Always-Visible Product Overview Hero -->
       <section class="card onb-hero">
-        <span class="badge badge-amber" id="new-status-badge"></span>
-        <h1 id="new-title"></h1>
-        <p id="new-subtitle"></p>
+        <span class="badge badge-amber" id="hero-status-badge"></span>
+        <h1 id="hero-title"></h1>
+        <p id="hero-subtitle"></p>
 
         <!-- Compact 3-Step Architecture Flow -->
         <div class="how-strip">
@@ -66,7 +66,8 @@
         </div>
       </section>
 
-      <section class="steps-list" style="margin-top:14px;">
+      <!-- Branch A: Local AirBrowse NOT detected (Setup Steps) -->
+      <section class="steps-list hidden" id="steps-disconnected" style="margin-top:14px;">
         <div class="card step-card">
           <div class="step-head">
             <div class="step-title-wrap">
@@ -107,17 +108,9 @@
           <p class="step-desc" id="step3-desc"></p>
         </div>
       </section>
-    </main>
 
-    <!-- Branch B: Local AirBrowse DETECTED (Existing User) -->
-    <main class="hidden" id="branch-existing-user">
-      <section class="card onb-hero">
-        <span class="badge badge-green" id="exist-badge"></span>
-        <h1 id="exist-title"></h1>
-        <p id="exist-subtitle"></p>
-      </section>
-
-      <section class="steps-list" style="margin-top:14px;">
+      <!-- Branch B: Local AirBrowse DETECTED (Usage Guide & Quick Actions) -->
+      <section class="steps-list hidden" id="steps-connected" style="margin-top:14px;">
         <div class="card step-card is-done">
           <div class="step-title" id="quick1-title"></div>
           <p class="step-desc" id="quick1-desc"></p>

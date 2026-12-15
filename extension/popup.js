@@ -29,6 +29,9 @@
 
     document.getElementById('lbl-allow-ai').textContent = L.allowAiTitle;
     document.getElementById('lbl-allow-ai-sub').textContent = L.allowAiSub;
+    document.getElementById('lbl-guide-title').textContent = L.guideRowTitle;
+    document.getElementById('lbl-guide-sub').textContent = L.guideRowSub;
+    document.getElementById('lbl-guide-action').textContent = L.guideRowAction;
     document.getElementById('lbl-savings-total-title').textContent = L.savingsTotalTitle;
     document.getElementById('lbl-savings-today').textContent = L.savingsTodayLabel;
     document.getElementById('lbl-savings-tag').textContent = L.savingsTag;
@@ -219,6 +222,11 @@
   document.getElementById('inp-allow-ai').addEventListener('change', async (e) => {
     await sendMsg({ action: 'setAllowAiControl', allowAiControl: e.target.checked });
     await refreshAll();
+  });
+
+  document.getElementById('btn-popup-guide').addEventListener('click', async () => {
+    await sendMsg({ action: 'openOnboarding' });
+    window.close();
   });
 
   document.getElementById('btn-toggle-tab').addEventListener('click', async () => {
