@@ -4,6 +4,7 @@ import path from 'node:path';
 
 export type ProviderName = 'google' | 'system-one';
 export type BrowserChannel = 'auto' | 'chrome' | 'msedge' | 'chromium';
+export type BrowserMode = 'managed' | 'extension';
 export type LangSetting = 'auto' | 'zh-CN' | 'en';
 export type ResolvedLang = 'zh-CN' | 'en';
 
@@ -13,11 +14,13 @@ export interface SmartBrowseKeys {
 }
 
 export interface SmartBrowseBrowserConfig {
+  mode: BrowserMode;
   channel: BrowserChannel;
   headless: boolean;
   keepOpenOnExit: boolean;
   profileDir: string;
   cdpUrl?: string;
+  extensionBridgePort: number;
 }
 
 export interface SmartBrowseNetworkConfig {
@@ -295,6 +298,13 @@ export function loadConfig(options?: {
     persisted.keys.jevApiKey?.trim() ||
     undefined;
 
+  const envBrowserMode = (env.AIRBROWSE_BROWSER_MODE ?? env.SMARTBROWSE_BROWSER_MODE)?.trim() as BrowserMode | undefined;
+  const validModes: BrowserMode[] = ['managed', 'extension'];
+  const mode: BrowserMode =
+    (overrides.browser?.mode && validModes.includes(overrides.browser.mode) ? overrides.browser.mode : undefined) ??
+    (envBrowserMode && validModes.includes(envBrowserMode) ? envBrowserMode : undefined) ??
+    (persisted.browser.mode && validModes.includes(persisted.browser.mode) ? persisted.browser.mode : 'managed');
+
   const envBrowser = (env.AIRBROWSE_BROWSER ?? env.SMARTBROWSE_BROWSER)?.trim() as BrowserChannel | undefined;
   const validChannels: BrowserChannel[] = ['auto', 'chrome', 'msedge', 'chromium'];
   const channel: BrowserChannel =
@@ -330,6 +340,16 @@ export function loadConfig(options?: {
     env.SMARTBROWSE_CDP_URL?.trim() ||
     persisted.browser.cdpUrl?.trim() ||
     undefined;
+
+  const rawBridgePort =
+    overrides.browser?.extensionBridgePort ??
+    parseNumber(env.AIRBROWSE_EXTENSION_BRIDGE_PORT) ??
+    persisted.browser.extensionBridgePort ??
+    19384;
+  const extensionBridgePort =
+    Number.isInteger(rawBridgePort) && rawBridgePort >= 1024 && rawBridgePort <= 65535
+      ? rawBridgePort
+      : 19384;
 
   const proxy =
     overrides.network?.proxy?.trim() ||
@@ -408,7 +428,7 @@ export function loadConfig(options?: {
     model,
     baseUrl,
     keys: { geminiApiKey, jevApiKey },
-    browser: { channel, headless, keepOpenOnExit, profileDir, cdpUrl },
+    browser: { mode, channel, headless, keepOpenOnExit, profileDir, cdpUrl, extensionBridgePort },
     network: { proxy },
     ui: { lang, theme, statsEnabled, recordDomain, hideDesktopFab, dismissedConsoleNotice, dismissedSettingsNotice },
     tuning,

@@ -152,12 +152,14 @@ export function createSmartBrowseMcpServer() {
 
   server.tool(
     'browser_read',
-    'Read bounded text, form fields (mode="form" returns field values, limits, errors & button states with passwords masked), structured content, or diagnostic elements on demand. scope accepts a CSS selector (e.g. #importPreview) or section text (maxBytes defaults to 4000, capped at 16000).',
+    'Read bounded text, form fields (mode="form" returns field values, limits, errors & button states with passwords masked), structured content, diagnostic elements, or an on-demand compressed JPEG screenshot (mode="screenshot", optional CSS scope for cropped element capture) on demand. scope accepts a CSS selector (e.g. #importPreview, canvas) or section text (maxBytes defaults to 4000, capped at 16000 for text modes).',
     {
       pageId: z.string().optional(),
-      mode: z.enum(['text', 'structured', 'diagnostic', 'form']).default('text'),
+      mode: z.enum(['text', 'structured', 'diagnostic', 'form', 'screenshot']).default('text'),
       scope: z.string().optional(),
       maxBytes: z.number().int().positive().optional(),
+      fullPage: z.boolean().optional(),
+      quality: z.number().int().min(30).max(95).optional(),
     },
     async (args) => {
       const config = loadConfig();
@@ -169,6 +171,22 @@ export function createSmartBrowseMcpServer() {
         ...args,
         maxBytes: clampedMaxBytes,
       });
+      if (result.imageBase64 && result.imageMimeType) {
+        const { imageBase64, imageMimeType, ...meta } = result;
+        return {
+          content: [
+            {
+              type: 'image' as const,
+              data: imageBase64,
+              mimeType: imageMimeType,
+            },
+            {
+              type: 'text' as const,
+              text: JSON.stringify(meta),
+            },
+          ],
+        };
+      }
       return formatJsonResult(result);
     }
   );
@@ -182,7 +200,8 @@ export function createSmartBrowseMcpServer() {
     },
     async (args) => {
       if (args.action === 'list' || args.action === 'status') {
-        const info = await sessions.listPages();
+        const config = loadConfig();
+        const info = await sessions.listPages(config);
         return formatJsonResult(info);
       }
       if (args.action === 'select') {

@@ -139,6 +139,7 @@ export function buildDailySeries(
       label,
       calls: b.calls,
       decisionCalls: b.decisionCalls,
+      decisionInputTokens: b.decisionTokens,
       steps: b.steps,
       savedBytes,
       rawBytes: b.rawBytes,

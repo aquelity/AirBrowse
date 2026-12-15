@@ -31,11 +31,21 @@ describe('dashboard HTML regression guards', () => {
     expect(Array.from(undefinedVars)).toEqual([]);
   });
 
-  it('uses real 7-day decision call bars and removes hardcoded quota badge from CALLS card', () => {
+  it('renders unified v0.5.0 full-width hero banner, 3 core tech pillars, and How It Works tab', () => {
+    expect(html).toContain('class="card hero-banner"');
+    expect(html).toContain('id="pillar-dom-distill"');
+    expect(html).toContain('id="pillar-turns"');
+    expect(html).toContain('id="pillar-fastpath"');
+    expect(html).toContain('id="val-det-rate"');
+    expect(html).toContain('id="val-distill-avg-pill"');
+    expect(html).toContain('id="val-receipt-pill"');
+    expect(html).toContain('id="tab-guide"');
+    expect(html).toContain('id="view-guide"');
+    expect(html).toContain('function renderGuideView(');
+    expect(html).toContain("tabDashboard: '数据大屏'");
+    expect(html).toContain("tabGuide: '产品说明'");
     expect(html).not.toContain('id="val-quota-pct"');
     expect(html).not.toContain('[6, 8, 7, 10, 9, 14, 20]');
-    expect(html).toContain('maxDecisionCalls7d');
-    expect(html).toContain("kpiCostSub: (tok) => '累计输入 ' + tok + ' tokens'");
   });
 
   it('keeps multi-step funnel bound to multi-step scoped metrics and aligned update UI', () => {
@@ -50,8 +60,7 @@ describe('dashboard HTML regression guards', () => {
   it('includes V1.1 optional Decision AI controls, 2-layer adaptive layout, and valid inline JS', () => {
     expect(html).toContain('id="inp-decision-enabled"');
     expect(html).toContain('id="mcp-key-check-modal"');
-    expect(html).toContain('id="card-kpi-payload-top"');
-    expect(html).toContain('.trend-distill-grid.full-width');
+    expect(html).toContain('kpiFastpathSubTwoLayer');
     expect(html).toContain('funnelDistillLblTwoLayer');
     expect(html).toContain('funnelDecLblTwoLayer');
     expect(html).toContain('multiStepAgentHandoffCalls');
@@ -77,8 +86,7 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('id="hero-cost-anchor"');
     expect(html).toContain('id="tip-kpi-tokens"');
     expect(html).toContain('id="tip-kpi-turns"');
-    expect(html).toContain('id="tip-kpi-distill"');
-    expect(html).toContain('id="tip-kpi-cost"');
+    expect(html).toContain('id="tip-kpi-fastpath"');
     expect(html).toContain('id="tip-kpi-payload"');
     expect(html).toContain('id="tip-status-title"');
     expect(html).toContain('@media (max-width: 960px)');
@@ -120,16 +128,16 @@ describe('dashboard HTML regression guards', () => {
     expect(() => new Function(scriptMatch![1])).not.toThrow();
   });
 
-  it('includes AB-08 10s sandbox demo, AB-10 rules version badges, and AB-12 onboarding + details drawer', () => {
+  it('includes AB-08 10s sandbox demo, AB-10 rules version badges, and AB-12 onboarding with expanded details', () => {
     expect(html).toContain('id="onboarding-steps"');
     expect(html).toContain('id="onb-step-1"');
     expect(html).toContain('id="onb-step-2"');
     expect(html).toContain('id="onb-step-3"');
     expect(html).toContain('id="btn-empty-demo"');
     expect(html).toContain('/api/demo/run');
-    expect(html).toContain('id="dashboard-details-panel"');
-    expect(html).toContain('id="lbl-details-summary"');
-    expect(html).toContain('id="badge-details-count"');
+    expect(html).not.toContain('id="dashboard-details-panel"');
+    expect(html).toContain('id="row-distill-turns"');
+    expect(html).toContain('id="card-recent-traces"');
     expect(html).toContain('agentStatusRulesOutdated');
     expect(html).toContain('agentStatusDetected');
     expect(html).toContain('loadAgentsStatus()');
@@ -137,5 +145,79 @@ describe('dashboard HTML regression guards', () => {
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(scriptMatch).not.toBeNull();
     expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it('includes AB-04 dual browser mode cards and companion extension status panel', () => {
+    expect(html).toContain('id="bmode-managed"');
+    expect(html).toContain('id="bmode-extension"');
+    expect(html).toContain('id="extension-mode-panel"');
+    expect(html).toContain('id="inp-bridge-port"');
+    expect(html).toContain('id="btn-open-ext-folder"');
+    expect(html).toContain('/api/extension/status');
+    expect(html).toContain('/api/extension/open-folder');
+    expect(html).toContain('id="onb-bmode-managed"');
+    expect(html).toContain('id="onb-bmode-extension"');
+  });
+
+  it('preserves redesign ab-cockpit live flow, MIT icon attribution, and zero DESIGN-MOCK-SHIM', () => {
+    expect(html).not.toContain('DESIGN-MOCK-SHIM');
+    expect(html).not.toContain('模拟确认完成，未写入密钥');
+    expect(html).not.toContain('已模拟提交，当前显示模拟接口返回的配置');
+    expect(html).toContain('window.abCompare');
+    expect(html).toContain('window.abPanel');
+    expect(html).toContain('Copyright (c) 2023 LobeHub');
+    expect(html).toContain('TypeSafe AI mark');
+    expect(html).toContain('const score=preset?.62:.78,runner=preset?.50:.19');
+    expect(html).toContain("issue==='timeout'?t('接口超时','Decision timeout')");
+    expect(html).toContain("issue==='action'?t('操作超时','Timeout')");
+  });
+
+  it('formats integers with 4-digit grouping in zh-CN and 3-digit grouping in en', () => {
+    const fnMatch = html.match(/function fmtGroupedInt\(n\) \{[\s\S]*?\n    \}/);
+    expect(fnMatch).not.toBeNull();
+    const runFmt = (lang: string, n: number) =>
+      new Function('lang', 'n', `${fnMatch![0]}; return fmtGroupedInt(n);`)(lang, n);
+
+    expect(runFmt('zh-CN', 9541635)).toBe('954,1635');
+    expect(runFmt('zh-CN', 12345)).toBe('1,2345');
+    expect(runFmt('zh-CN', 4200)).toBe('4200');
+    expect(runFmt('zh-CN', 100000000)).toBe('1,0000,0000');
+    expect(runFmt('en', 9541635)).toBe('9,541,635');
+    expect(runFmt('en', 12345)).toBe('12,345');
+    expect(runFmt('en', 4200)).toBe('4,200');
+    expect(runFmt('en', 100000000)).toBe('100,000,000');
+  });
+
+  it('replaces unimplemented proxy card with execution policy and wires two-state sticky flight nav', () => {
+    expect(html).toContain("tr('执行策略','Execution policy')");
+    expect(html).not.toContain("tr('网络代理','Network proxy')");
+    expect(html).toContain('id="inp-proxy"');
+    expect(html).toContain('class="form-field hidden"');
+    expect(html).toContain('cp-flight-sentinel');
+    expect(html).toContain('is-stuck');
+    expect(html).toContain('is-active');
+    expect(html).toContain("t('本机网络','Local network')");
+    expect(html).not.toContain('去配代理');
+    expect(html).not.toContain('Set Proxy');
+
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it('uses adaptive row-span layout for More Products and domain-accurate cockpit diagrams for Guide view', () => {
+    expect(html).toContain('function assignRowSpans(');
+    expect(html).toContain('function isRepoCard(');
+    expect(html).toContain('sys-span-2');
+    expect(html).toContain('sys-span-3');
+    expect(html).toContain('sys-span-6');
+    expect(html).toContain('sys-tint-0');
+    expect(html).toContain('class="gd-canvas"');
+    expect(html).toContain('AirBrowse 产品说明');
+    expect(html).toContain('确定性直通（零 AI）');
+    expect(html).toContain('判断型 AI（可选兜底）');
+    expect(html).toContain('存疑交回主 AI');
+    expect(html).toContain('127.0.0.1');
+    expect(html).not.toContain('AirBrowse 工作原理');
   });
 });

@@ -9,6 +9,11 @@ import {
 } from 'playwright-core';
 import type { BrowserChannel, ResolvedConfig } from '../config/index.js';
 import {
+  ExtensionBridgeClient,
+  type ExtensionBridgeStatus,
+} from './extension-bridge.js';
+import { ExtensionPage } from './extension-page.js';
+import {
   allocateLocalDebugPort,
   clearSharedRuntime,
   isLocalCdpAlive,
@@ -218,6 +223,9 @@ export class BrowserSessionManager {
   private context: BrowserContext | null = null;
   private cdpBrowser: Browser | null = null;
   private isCdpSession = false;
+  private isExtensionSession = false;
+  private extensionClient: ExtensionBridgeClient | null = null;
+  private extensionPagesByTabId = new Map<number, PageState>();
   private isAutoSharedSession = false;
   private isDetachedLaunch = false;
   private keepOpenOnExit = true;
@@ -238,6 +246,8 @@ export class BrowserSessionManager {
     this.context = null;
     this.cdpBrowser = null;
     this.isCdpSession = false;
+    this.isExtensionSession = false;
+    this.extensionPagesByTabId.clear();
     this.isAutoSharedSession = false;
     this.isDetachedLaunch = false;
     this.ownedPages.clear();
@@ -245,6 +255,36 @@ export class BrowserSessionManager {
     this.activeSessionKey = '';
     this.pages.clear();
     this.activePageId = null;
+  }
+
+  private async ensureExtensionBridge(
+    config: ResolvedConfig,
+    requireAllowControl = true
+  ): Promise<{ client: ExtensionBridgeClient; status: ExtensionBridgeStatus }> {
+    const port = config.browser.extensionBridgePort;
+    if (this.extensionClient && this.extensionClient.getPort() !== port) {
+      await this.extensionClient.close().catch(() => {});
+      this.extensionClient = null;
+    }
+    if (!this.extensionClient) {
+      this.extensionClient = new ExtensionBridgeClient({
+        port,
+        homeDir: config.homeDir,
+        metricsPath: config.metricsPath,
+      });
+    }
+    const status = await this.extensionClient.ensureReady(3500);
+    if (!status.connected) {
+      throw new Error(
+        `AirBrowse Companion extension is not connected on 127.0.0.1:${port}. Open Chrome/Edge with the AirBrowse Companion extension enabled, or switch Browser Mode back to "Managed Browser" in AirBrowse Console.`
+      );
+    }
+    if (requireAllowControl && !status.allowAiControl) {
+      throw new Error(
+        'AI browser control is paused in the AirBrowse Companion extension. Open the extension popup and turn on "Allow AI to use this browser".'
+      );
+    }
+    return { client: this.extensionClient, status };
   }
 
   private async tryAttachSharedRuntime(
@@ -817,6 +857,77 @@ export class BrowserSessionManager {
       cdpUrl?: string;
     }
   ): Promise<{ pageId: string; title: string; url: string; browser: string; isLoginSuspected: boolean }> {
+    const useExtension =
+      config.browser.mode === 'extension' && !options.browser && !options.cdpUrl;
+
+    if (useExtension) {
+      if (this.context && !this.isExtensionSession) {
+        await this.closeSession();
+      }
+      const { client } = await this.ensureExtensionBridge(config, true);
+      this.isExtensionSession = true;
+      this.activeBrowserLabel = 'AirBrowse Companion (Extension)';
+      this.activeSessionKey = `extension:${config.browser.extensionBridgePort}`;
+      this.pruneClosedPages();
+
+      let state: PageState | undefined;
+      if (options.pageId) {
+        state = this.pages.get(options.pageId);
+      } else if (!options.newTab && this.activePageId) {
+        state = this.pages.get(this.activePageId);
+      }
+      if (state && state.page.isClosed()) {
+        this.pages.delete(state.pageId);
+        state = undefined;
+      }
+
+      const timeoutMs = Math.max(config.tuning.actionTimeoutMs, 15000);
+      if (state) {
+        this.activePageId = state.pageId;
+        await state.page.goto(options.url, {
+          waitUntil: options.waitUntil ?? 'domcontentloaded',
+          timeout: timeoutMs,
+        });
+      } else {
+        const opened = await client.sendCommand<{ tabId: number; url: string; title?: string }>(
+          'openTab',
+          { url: options.url, active: true, timeoutMs },
+          timeoutMs + 3000
+        );
+        if (!opened || !Number.isInteger(opened.tabId)) {
+          throw new Error('Companion extension failed to open a new tab');
+        }
+        const extPage = new ExtensionPage(client, {
+          tabId: opened.tabId,
+          url: opened.url || options.url,
+          title: opened.title || '',
+          ownedByAi: true,
+        });
+        state = this.registerPage(extPage.asPlaywrightPage(), config.homeDir);
+        this.extensionPagesByTabId.set(opened.tabId, state);
+        extPage.on('close', () => {
+          this.extensionPagesByTabId.delete(opened.tabId);
+        });
+        this.activePageId = state.pageId;
+      }
+
+      state.observationVersion += 1;
+      const title = await state.page.title().catch(() => '');
+      const url = state.page.url();
+      const isLoginSuspected = await this.detectLoginPage(state.page, url, title);
+      return {
+        pageId: state.pageId,
+        title,
+        url,
+        browser: this.activeBrowserLabel,
+        isLoginSuspected,
+      };
+    }
+
+    if (this.isExtensionSession) {
+      await this.closeSession();
+    }
+
     const launchOverride: BrowserLaunchOverride | undefined =
       options.browser || options.cdpUrl
         ? { browser: options.browser, cdpUrl: options.cdpUrl }
@@ -954,12 +1065,46 @@ export class BrowserSessionManager {
     }
   }
 
-  async listPages(): Promise<{
-    mode: 'cdp' | 'persistent' | 'idle';
+  async listPages(config?: ResolvedConfig): Promise<{
+    mode: 'cdp' | 'persistent' | 'extension' | 'idle';
     browser: string;
     activePageId: string | null;
     pages: ManagedPageInfo[];
   }> {
+    if (this.isExtensionSession || (!this.context && config?.browser.mode === 'extension')) {
+      if (config) {
+        try {
+          const { client, status } = await this.ensureExtensionBridge(config, false);
+          this.isExtensionSession = true;
+          this.activeBrowserLabel = 'AirBrowse Companion (Extension)';
+          const liveTabIds = new Set(status.managedTabs.map((t) => t.tabId));
+          for (const [tabId, st] of Array.from(this.extensionPagesByTabId.entries())) {
+            if (!liveTabIds.has(tabId)) {
+              this.extensionPagesByTabId.delete(tabId);
+              this.pages.delete(st.pageId);
+              if (this.activePageId === st.pageId) this.activePageId = null;
+            }
+          }
+          for (const tab of status.managedTabs) {
+            if (!this.extensionPagesByTabId.has(tab.tabId)) {
+              const extPage = new ExtensionPage(client, {
+                tabId: tab.tabId,
+                url: tab.url,
+                title: tab.title,
+                ownedByAi: false,
+              });
+              const st = this.registerPage(extPage.asPlaywrightPage(), config.homeDir);
+              this.extensionPagesByTabId.set(tab.tabId, st);
+              extPage.on('close', () => {
+                this.extensionPagesByTabId.delete(tab.tabId);
+              });
+            }
+          }
+        } catch {
+          // Bridge may not be connected yet; return currently tracked pages
+        }
+      }
+    }
     this.pruneClosedPages();
     const pages: ManagedPageInfo[] = [];
     for (const state of this.pages.values()) {
@@ -972,7 +1117,13 @@ export class BrowserSessionManager {
       });
     }
     return {
-      mode: !this.context ? 'idle' : this.isCdpSession ? 'cdp' : 'persistent',
+      mode: this.isExtensionSession
+        ? 'extension'
+        : !this.context
+          ? 'idle'
+          : this.isCdpSession
+            ? 'cdp'
+            : 'persistent',
       browser: this.activeBrowserLabel || 'idle',
       activePageId: this.activePageId,
       pages,
@@ -982,6 +1133,10 @@ export class BrowserSessionManager {
   selectPage(pageId: string): ManagedPageInfo {
     const state = this.getPageState(pageId);
     this.activePageId = state.pageId;
+    const maybeExt = state.page as unknown as ExtensionPage;
+    if (this.isExtensionSession && typeof maybeExt.tabId === 'number' && this.extensionClient) {
+      void this.extensionClient.sendCommand('activateTab', { tabId: maybeExt.tabId }).catch(() => {});
+    }
     return {
       pageId: state.pageId,
       title: '',
@@ -1001,6 +1156,21 @@ export class BrowserSessionManager {
 
   async closeSession(options?: { isProcessExit?: boolean }): Promise<void> {
     const preserveOnExit = Boolean(options?.isProcessExit && this.keepOpenOnExit);
+    if (this.isExtensionSession) {
+      if (!options?.isProcessExit) {
+        for (const state of Array.from(this.pages.values())) {
+          if (!state.page.isClosed()) {
+            await state.page.close().catch(() => {});
+          }
+        }
+      }
+      if (this.extensionClient) {
+        await this.extensionClient.close().catch(() => {});
+        this.extensionClient = null;
+      }
+      this.resetState();
+      return;
+    }
     if (this.isCdpSession) {
       if (this.isAutoSharedSession && !preserveOnExit) {
         for (const page of Array.from(this.ownedPages)) {

@@ -5,6 +5,7 @@ import { buildDashboardBody } from './dashboard/body.js';
 import { buildScriptBootstrap } from './dashboard/script-bootstrap.js';
 import { DASHBOARD_SCRIPT_CHARTS } from './dashboard/script-dashboard.js';
 import { buildScriptI18n } from './dashboard/script-i18n.js';
+import { DASHBOARD_SCRIPT_REDESIGN } from './dashboard/script-redesign.js';
 import { DASHBOARD_SCRIPT_SHARE_CARD } from './dashboard/script-share-card.js';
 import { buildScriptViews } from './dashboard/script-views.js';
 import { DASHBOARD_STYLES } from './dashboard/styles.js';
@@ -47,6 +48,7 @@ export function buildDashboardHtml(options: {
     buildScriptViews({ safeProductsJson, safeLinksJson, safeVersion, safeNodeVersion }),
     DASHBOARD_SCRIPT_SHARE_CARD,
     buildScriptBootstrap({ safeVersion, safeReleaseNotesJson }),
+    DASHBOARD_SCRIPT_REDESIGN,
     '  </script>',
     '</body>',
     '</html>',

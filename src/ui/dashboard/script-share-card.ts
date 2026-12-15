@@ -168,51 +168,45 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       const provW = ctx.measureText(provText).width + 24;
       drawPill(W - PAD - provW, 24, provText, C.greenPillBg, C.greenPillText, '600 12px ' + fontMono, 28);
 
-      // ===== ROW 1: 4 KPI CARDS (matching latest Dashboard top row) =====
+      // ===== ROW 1: UNIFIED FULL-WIDTH HERO BANNER (1/4 Dark-Gold Seamless Gradient + 3/4 Three Core Tech Pillars) =====
       const row1Y = 74;
       const row1H = 152;
-      const kpiW = (W - PAD * 2 - GAP * 3) / 4;
+      const bannerW = W - PAD * 2;
+      const leftW = Math.round(bannerW * 0.25);
+      const pillarW = (bannerW - leftW) / 3;
 
-      // KPI 1: Dark Gold-Emerald Hero Card
-      const hx = PAD, hy = row1Y;
+      drawGlassCard(PAD, row1Y, bannerW, row1H, 16);
       ctx.save();
-      ctx.shadowColor = isDark ? 'rgba(0,0,0,0.45)' : 'rgba(15, 23, 42, 0.16)';
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetY = 8;
-      roundRectPath(ctx, hx, hy, kpiW, row1H, 16);
-      const heroBg = ctx.createLinearGradient(hx, hy, hx + kpiW, hy + row1H);
-      heroBg.addColorStop(0, '#0f172a');
-      heroBg.addColorStop(0.6, '#1c1917');
-      heroBg.addColorStop(1, '#261d12');
-      ctx.fillStyle = heroBg;
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      roundRectPath(ctx, hx, hy, kpiW, row1H, 16);
+      roundRectPath(ctx, PAD, row1Y, bannerW, row1H, 16);
       ctx.clip();
-      const hGlow = ctx.createRadialGradient(hx + kpiW * 0.82, hy + row1H * 0.2, 6, hx + kpiW * 0.82, hy + row1H * 0.2, kpiW * 0.78);
+      const seamlessBg = ctx.createLinearGradient(PAD, row1Y, PAD + bannerW * 0.42, row1Y);
+      seamlessBg.addColorStop(0, '#0f172a');
+      seamlessBg.addColorStop(0.45, '#1c1917');
+      seamlessBg.addColorStop(0.66, isDark ? 'rgba(38, 29, 18, 0.88)' : 'rgba(38, 29, 18, 0.72)');
+      seamlessBg.addColorStop(0.84, isDark ? 'rgba(20, 25, 36, 0.35)' : 'rgba(255, 255, 255, 0.28)');
+      seamlessBg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = seamlessBg;
+      ctx.fillRect(PAD, row1Y, bannerW * 0.44, row1H);
+      const hGlow = ctx.createRadialGradient(PAD + leftW * 0.75, row1Y + row1H * 0.22, 6, PAD + leftW * 0.75, row1Y + row1H * 0.22, leftW * 0.85);
       hGlow.addColorStop(0, 'rgba(251, 191, 36, 0.24)');
-      hGlow.addColorStop(0.5, 'rgba(217, 119, 6, 0.08)');
+      hGlow.addColorStop(0.55, 'rgba(217, 119, 6, 0.08)');
       hGlow.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = hGlow;
-      ctx.fillRect(hx, hy, kpiW, row1H);
+      ctx.fillRect(PAD, row1Y, leftW + 60, row1H);
       ctx.restore();
-      roundRectPath(ctx, hx, hy, kpiW, row1H, 16);
-      ctx.strokeStyle = 'rgba(251, 191, 36, 0.36)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
 
+      // Hero Left 1/4: Total Saved Tokens
+      const hx = PAD, hy = row1Y;
       ctx.fillStyle = '#34d399';
       ctx.font = '700 13px ' + fontSans;
       ctx.fillText('⚡', hx + 18, hy + 28);
       ctx.fillStyle = '#e2e8f0';
       ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(isZh ? '累计节省 Tokens' : 'Total Saved Tokens', hx + 35, hy + 28);
+      ctx.fillText(L.kpiTokens, hx + 35, hy + 28);
       ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
-      ctx.font = '500 11px ' + fontMono;
+      ctx.font = '500 10.5px ' + fontMono;
       ctx.textAlign = 'right';
-      ctx.fillText('Total Saved', hx + kpiW - 18, hy + 27);
+      ctx.fillText('Total Saved', hx + leftW - 16, hy + 27);
       ctx.textAlign = 'left';
 
       const heroStr = fmtHeroTokens(s.estimatedSavedMainTokens);
@@ -221,7 +215,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       const heroUnit = heroMatch ? heroMatch[2] : '';
       let hFs = 40;
       ctx.font = '700 ' + hFs + 'px ' + fontMono;
-      while (ctx.measureText(heroNum + heroUnit).width > kpiW - 36 && hFs > 22) {
+      while (ctx.measureText(heroNum + heroUnit).width > leftW - 34 && hFs > 22) {
         hFs -= 1;
         ctx.font = '700 ' + hFs + 'px ' + fontMono;
       }
@@ -238,35 +232,90 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       ctx.fillStyle = '#94a3b8';
       ctx.font = '500 11.5px ' + fontSans;
       ctx.textAlign = 'right';
-      ctx.fillText(isZh ? '● 实时同步' : '● Live Sync', hx + kpiW - 18, hy + 130);
+      ctx.fillText(isZh ? '● 实时同步' : '● Live Sync', hx + leftW - 16, hy + 130);
       ctx.textAlign = 'left';
 
-      // KPI 2: Saved LLM Turns
-      const k2x = PAD + (kpiW + GAP);
-      drawGlassCard(k2x, row1Y, kpiW, row1H, 16);
+      // Hairline vertical dividers between the 3 pillars
+      [1, 2].forEach((pi) => {
+        const dx = PAD + leftW + pillarW * pi;
+        ctx.beginPath();
+        ctx.moveTo(dx, row1Y + 18);
+        ctx.lineTo(dx, row1Y + row1H - 18);
+        ctx.strokeStyle = C.divider;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      });
+
+      // Pillar 1: Local DOM Distillation
+      const p1x = PAD + leftW;
       ctx.fillStyle = C.muted;
       ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(isZh ? '多步轮次压缩' : 'Multi-Step Turn Reduction', k2x + 18, row1Y + 28);
+      ctx.fillText(L.kpiPayload, p1x + 20, row1Y + 28);
       ctx.fillStyle = C.subtle;
       ctx.font = '500 10.5px ' + fontMono;
       ctx.textAlign = 'right';
-      ctx.fillText('TURNS', k2x + kpiW - 18, row1Y + 27);
+      ctx.fillText('DOM DISTILL', p1x + pillarW - 18, row1Y + 27);
+      ctx.textAlign = 'left';
+
+      const pct1Dec = s.payloadReductionPct.toFixed(1) + '%';
+      ctx.fillStyle = C.ink;
+      ctx.font = '700 28px ' + fontMono;
+      ctx.fillText(pct1Dec, p1x + 20, row1Y + 72);
+      ctx.fillStyle = C.greenPillText;
+      ctx.font = '600 12px ' + fontSans;
+      ctx.fillText(L.kpiSavedBytes(fmtBytes(s.totalSavedBytes)), p1x + 20, row1Y + 96);
+
+      const tCx = p1x + pillarW - 48;
+      const tCy = row1Y + 74;
+      const tR = 26;
+      ctx.beginPath();
+      ctx.arc(tCx, tCy, tR, 0, Math.PI * 2);
+      ctx.strokeStyle = C.track;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      const tPct = Math.max(0, Math.min(100, s.payloadReductionPct)) / 100;
+      ctx.beginPath();
+      ctx.arc(tCx, tCy, tR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tPct);
+      ctx.strokeStyle = C.emeraldMid;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.fillStyle = C.ink;
+      ctx.font = '700 11.5px ' + fontMono;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(pct1Dec, tCx, tCy + 1);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+
+      ctx.fillStyle = C.muted;
+      ctx.font = '11.5px ' + fontMono;
+      ctx.fillText(fitText(L.kpiPayloadSub(fmtBytes(s.totalRawSnapshotBytes), fmtBytes(s.totalReturnedBytes)), pillarW - 38, '11.5px ' + fontMono), p1x + 20, row1Y + 130);
+
+      // Pillar 2: Multi-Step Round Compression
+      const p2x = PAD + leftW + pillarW;
+      ctx.fillStyle = C.muted;
+      ctx.font = '600 13px ' + fontSans;
+      ctx.fillText(L.kpiTurns, p2x + 20, row1Y + 28);
+      ctx.fillStyle = C.subtle;
+      ctx.font = '500 10.5px ' + fontMono;
+      ctx.textAlign = 'right';
+      ctx.fillText('TURNS', p2x + pillarW - 18, row1Y + 27);
       ctx.textAlign = 'left';
 
       ctx.fillStyle = C.ink;
       ctx.font = '700 28px ' + fontMono;
-      ctx.fillText(s.savedMainModelTurns + (L.kpiTurnsUnit ? ' ' + L.kpiTurnsUnit : ''), k2x + 18, row1Y + 66);
+      ctx.fillText(s.savedMainModelTurns + (L.kpiTurnsUnit ? ' ' + L.kpiTurnsUnit : ''), p2x + 20, row1Y + 66);
       const tBadgeText = '-' + s.turnsReductionPct + '%';
       ctx.font = '600 11.5px ' + fontMono;
       const tBadgeW = ctx.measureText(tBadgeText).width + 16;
-      drawPill(k2x + kpiW - 18 - tBadgeW, row1Y + 46, tBadgeText, C.greenPillBg, C.greenPillText, '600 11.5px ' + fontMono, 22);
+      drawPill(p2x + pillarW - 18 - tBadgeW, row1Y + 46, tBadgeText, C.greenPillBg, C.greenPillText, '600 11.5px ' + fontMono, 22);
 
-      // Mini sparkline
       ctx.save();
       ctx.beginPath();
       const spPts = [[0, 20], [0.22, 17], [0.44, 15], [0.66, 11], [0.84, 7], [1, 3]];
       spPts.forEach((pt, idx) => {
-        const sx = k2x + 20 + pt[0] * (kpiW - 44);
+        const sx = p2x + 22 + pt[0] * (pillarW - 46);
         const sy = row1Y + 80 + pt[1];
         if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
       });
@@ -275,147 +324,50 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       ctx.lineCap = 'round';
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(k2x + kpiW - 24, row1Y + 83, 3.2, 0, Math.PI * 2);
+      ctx.arc(p2x + pillarW - 24, row1Y + 83, 3.2, 0, Math.PI * 2);
       ctx.fillStyle = C.emeraldMid;
       ctx.fill();
       ctx.restore();
 
       ctx.fillStyle = C.muted;
       ctx.font = '11.5px ' + fontSans;
-      ctx.fillText(fitText(L.kpiTurnsSub(s.totalSteps, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns), kpiW - 36, '11.5px ' + fontSans), k2x + 18, row1Y + 130);
+      ctx.fillText(fitText(L.kpiTurnsSub(s.savedMainModelTurns || 0, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns || 0), pillarW - 38, '11.5px ' + fontSans), p2x + 20, row1Y + 130);
 
-      // KPI 3: Avg Distill Input (3-layer) OR Avg Compact Receipt (2-layer)
-      const k3x = PAD + (kpiW + GAP) * 2;
-      drawGlassCard(k3x, row1Y, kpiW, row1H, 16);
-      const avgRetTok = s.avgReturnedTokens ?? Math.round((s.totalReturnedBytes || 0) / 4 / Math.max(1, s.totalCalls || 1));
-      const k3Val = decisionOn ? s.avgDistillTokens : avgRetTok;
-      const k3Ok = decisionOn ? s.distillHealthy : (avgRetTok <= 1500);
+      // Pillar 3: Deterministic Fast-Path (0-AI)
+      const p3x = PAD + leftW + pillarW * 2;
       ctx.fillStyle = C.muted;
       ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(decisionOn ? (isZh ? '单次平均蒸馏' : 'Avg Distill Input') : L.kpiReceipt, k3x + 18, row1Y + 28);
+      ctx.fillText(L.kpiFastpath, p3x + 20, row1Y + 28);
       ctx.fillStyle = C.subtle;
       ctx.font = '500 10.5px ' + fontMono;
       ctx.textAlign = 'right';
-      ctx.fillText(decisionOn ? 'DISTILL' : 'RECEIPT', k3x + kpiW - 18, row1Y + 27);
+      ctx.fillText('FAST-PATH', p3x + pillarW - 18, row1Y + 27);
       ctx.textAlign = 'left';
 
-      const dNumStr = k3Val.toLocaleString();
+      const detRate = Number(s.deterministicRatePct) || 0;
       ctx.fillStyle = C.ink;
       ctx.font = '700 28px ' + fontMono;
-      ctx.fillText(dNumStr, k3x + 18, row1Y + 66);
-      const dNumW = ctx.measureText(dNumStr).width;
-      ctx.fillStyle = C.muted;
-      ctx.font = '500 12.5px ' + fontSans;
-      ctx.fillText('tokens', k3x + 24 + dNumW, row1Y + 65);
+      ctx.fillText(detRate.toFixed(1) + '%', p3x + 20, row1Y + 66);
+      const detStepsBadge = L.kpiFastpathSteps(s.deterministicSteps || 0, s.totalSteps || 0);
+      ctx.font = '600 11px ' + fontMono;
+      const dsbW = ctx.measureText(detStepsBadge).width + 16;
+      drawPill(p3x + pillarW - 18 - dsbW, row1Y + 46, detStepsBadge, C.greenPillBg, C.greenPillText, '600 11px ' + fontMono, 22);
 
-      const dBadgeStr = decisionOn ? (k3Ok ? L.distillHealthy : L.distillWarn) : (k3Ok ? L.receiptHealthy : L.receiptWarn);
-      ctx.font = '600 11px ' + fontSans;
-      const dBadgeW = ctx.measureText(dBadgeStr).width + 16;
-      drawPill(k3x + kpiW - 18 - dBadgeW, row1Y + 46, dBadgeStr, k3Ok ? C.greenPillBg : C.amberPillBg, k3Ok ? C.greenPillText : C.amberPillText, '600 11px ' + fontSans, 22);
-
-      // Progress bar
-      const barX = k3x + 18, barY = row1Y + 86, barW = kpiW - 36;
-      roundRectPath(ctx, barX, barY, barW, 6, 3);
+      const barX = p3x + 20, barY = row1Y + 90, barW = pillarW - 38;
+      roundRectPath(ctx, barX, barY, barW, 8, 4);
       ctx.fillStyle = C.track;
       ctx.fill();
-      const fillPct = Math.min(1, Math.max(0.05, k3Val / (decisionOn ? 5000 : 4000)));
-      roundRectPath(ctx, barX, barY, barW * fillPct, 6, 3);
-      ctx.fillStyle = k3Ok ? C.emeraldMid : '#f59e0b';
+      const detFillW = Math.max(4, barW * Math.max(0, Math.min(1, detRate / 100)));
+      roundRectPath(ctx, barX, barY, detFillW, 8, 4);
+      ctx.fillStyle = C.emeraldMid;
       ctx.fill();
-      ctx.fillStyle = C.subtle;
-      ctx.font = '10px ' + fontMono;
-      ctx.fillText('0', barX, barY + 18);
-      ctx.textAlign = 'center';
-      ctx.fillText(decisionOn ? '3.5k' : '1k', barX + barW * 0.45, barY + 18);
-      ctx.textAlign = 'right';
-      ctx.fillText(decisionOn ? '50k TPM' : '4k tok', barX + barW, barY + 18);
-      ctx.textAlign = 'left';
+
+      const p3Sub = decisionOn
+        ? L.kpiFastpathSub(fmtGroupedInt(s.deterministicSteps || 0))
+        : L.kpiFastpathSubTwoLayer;
       ctx.fillStyle = C.muted;
       ctx.font = '11.5px ' + fontSans;
-      ctx.fillText(fitText(decisionOn ? (isZh ? '稳守 Google 50k TPM 免费层安全线' : 'Safe for Google 50k TPM free tier') : L.kpiReceiptSub, kpiW - 36, '11.5px ' + fontSans), k3x + 18, row1Y + 130);
-
-      // KPI 4: Decision Calls (3-layer) OR Payload Intercepted Ring (2-layer)
-      const k4x = PAD + (kpiW + GAP) * 3;
-      drawGlassCard(k4x, row1Y, kpiW, row1H, 16);
-      if (decisionOn) {
-        ctx.fillStyle = C.muted;
-        ctx.font = '600 13px ' + fontSans;
-        ctx.fillText(isZh ? '判断模型调用' : 'Decision Calls', k4x + 18, row1Y + 28);
-        ctx.fillStyle = C.subtle;
-        ctx.font = '500 10.5px ' + fontMono;
-        ctx.textAlign = 'right';
-        ctx.fillText('CALLS', k4x + kpiW - 18, row1Y + 27);
-        ctx.textAlign = 'left';
-
-        ctx.fillStyle = C.ink;
-        ctx.font = '700 28px ' + fontMono;
-        ctx.fillText(L.kpiCostVal(s.totalDecisionCalls.toLocaleString()), k4x + 18, row1Y + 66);
-
-        const rawLast7 = (latestSeries || []).slice(-7);
-        const last7 = rawLast7.length < 7
-          ? Array.from({ length: 7 - rawLast7.length }, () => ({ decisionCalls: 0 })).concat(rawLast7)
-          : rawLast7;
-        const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
-        const qbGap = 5;
-        const qbW = (kpiW - 36 - qbGap * 6) / 7;
-        last7.forEach((d, bi) => {
-          const calls = Number(d && d.decisionCalls || 0);
-          const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
-          const bh = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
-          roundRectPath(ctx, k4x + 18 + bi * (qbW + qbGap), row1Y + 106 - bh, qbW, bh, 3);
-          ctx.fillStyle = hasCalls ? C.emeraldMid : C.track;
-          ctx.fill();
-        });
-
-        const tokStr = fmtK(s.totalDecisionInputTokens);
-        const k4Sub = L.kpiCostSub(tokStr);
-        ctx.fillStyle = C.muted;
-        ctx.font = '11.5px ' + fontSans;
-        ctx.fillText(fitText(k4Sub, kpiW - 36, '11.5px ' + fontSans), k4x + 18, row1Y + 130);
-      } else {
-        ctx.fillStyle = C.muted;
-        ctx.font = '600 13px ' + fontSans;
-        ctx.fillText(isZh ? '拦截页面载荷' : 'Payload Intercepted', k4x + 18, row1Y + 28);
-        ctx.fillStyle = C.subtle;
-        ctx.font = '500 10.5px ' + fontMono;
-        ctx.textAlign = 'right';
-        ctx.fillText('PAYLOAD', k4x + kpiW - 18, row1Y + 27);
-        ctx.textAlign = 'left';
-
-        ctx.fillStyle = C.ink;
-        ctx.font = '700 28px ' + fontMono;
-        ctx.fillText(s.payloadReductionPct.toFixed(1) + '%', k4x + 18, row1Y + 72);
-        ctx.fillStyle = C.greenPillText;
-        ctx.font = '600 12px ' + fontSans;
-        ctx.fillText(L.kpiSavedBytes(fmtBytes(s.totalSavedBytes)), k4x + 18, row1Y + 96);
-
-        const tCx = k4x + kpiW - 46;
-        const tCy = row1Y + 74;
-        const tR = 27;
-        ctx.beginPath();
-        ctx.arc(tCx, tCy, tR, 0, Math.PI * 2);
-        ctx.strokeStyle = C.track;
-        ctx.lineWidth = 6;
-        ctx.stroke();
-        const tPct = Math.max(0, Math.min(100, s.payloadReductionPct)) / 100;
-        ctx.beginPath();
-        ctx.arc(tCx, tCy, tR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * tPct);
-        ctx.strokeStyle = C.emeraldMid;
-        ctx.lineWidth = 6;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-        ctx.fillStyle = C.ink;
-        ctx.font = '700 13px ' + fontMono;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(Math.round(s.payloadReductionPct) + '%', tCx, tCy + 1);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'alphabetic';
-
-        ctx.fillStyle = C.muted;
-        ctx.font = '11.5px ' + fontSans;
-        ctx.fillText(fitText(fmtBytes(s.totalRawSnapshotBytes) + ' → ' + fmtBytes(s.totalReturnedBytes), kpiW - 36, '11.5px ' + fontSans), k4x + 18, row1Y + 130);
-      }
+      ctx.fillText(fitText(p3Sub, pillarW - 38, '11.5px ' + fontSans), p3x + 20, row1Y + 130);
 
       // ===== ROW 2: COST COMPRESSION DUAL FUNNELS (matching Image 2 middle card) =====
       const row2Y = row1Y + row1H + GAP;
@@ -618,7 +570,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       drawPill(fRightX + maxBarPx + 10, lb1Y + 4, baseCalls > 0 ? '100%' : '0%', C.chipBg, C.chipText, '600 11px ' + fontMono, 22);
 
       // R-Arrow 1
-      drawTaperedArrow(fRightX + 2, lb1Y + 35, C.emeraldDeep, isZh ? '多步批量编排，省下 ' : 'Multi-step chaining saves ', s.savedMainModelTurns + (isZh ? ' 次' : ' turns'), isZh ? ' 主模型往返' : '');
+      drawTaperedArrow(fRightX + 2, lb1Y + 35, C.emeraldDeep, isZh ? '多步批量编排，省下 ' : 'Multi-step chaining saves ', s.savedMainModelTurns + (isZh ? ' 次' : ' turns'), isZh ? ' 主 AI 往返' : '');
 
       // R-Bar 2
       const rb2W = Math.max(70, (pctCalls / 100) * maxBarPx);
@@ -644,7 +596,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       }
 
       // R-Arrow 2
-      drawTaperedArrow(fRightX + 2, lb2Y + 35, C.emeraldMid, isZh ? ('其中 ' + detCalls + ' 次 (') : (detCalls + ' calls ('), detCallPct.toFixed(1) + '%', isZh ? ') 全程走零 AI 确定性直通' : ') 0-AI deterministic fast-path');
+      drawTaperedArrow(fRightX + 2, lb2Y + 35, C.emeraldMid, isZh ? ('其中 ' + detCalls + ' 次 (') : (detCalls + ' calls ('), detCallPct.toFixed(1) + '%', isZh ? ') 全程走确定性直通（零 AI）' : ') 0-AI deterministic fast-path');
 
       // R-Bar 3
       const rb3W = Math.min(rb2W, Math.max(60, (pctAi / 100) * maxBarPx));
@@ -658,7 +610,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       ctx.font = '700 12.5px ' + fontMono;
       ctx.fillText(aiCalls + uCall, fRightX + 12, lb3Y + 19);
       let rm3X = fRightX + rb3W + 10;
-      const aiLbl = decisionOn ? (isZh ? '判断模型兜底' : 'Decision fallback') : L.funnelDecLblTwoLayer;
+      const aiLbl = decisionOn ? L.funnelDecLbl : L.funnelDecLblTwoLayer;
       ctx.fillStyle = C.muted;
       ctx.font = '12px ' + fontSans;
       ctx.fillText(aiLbl, rm3X, lb3Y + 19);
@@ -667,18 +619,17 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       if (decisionOn) {
         ctx.fillStyle = C.subtle;
         ctx.font = '11.5px ' + fontMono;
-        ctx.fillText(fmtK(multiDecisionTok) + ' tok', rm3X + aiPW + 8, lb3Y + 19);
+        ctx.fillText(fmtK(multiDecisionTok) + ' tokens', rm3X + aiPW + 8, lb3Y + 19);
       } else if (aiCalls === 0) {
         ctx.fillStyle = C.subtle;
         ctx.font = '11.5px ' + fontSans;
         ctx.fillText(L.funnelHandoffZeroNote, rm3X + aiPW + 8, lb3Y + 19);
       }
 
-      // ===== ROW 3: 15-DAY PAYLOAD/CALLS TREND (LEFT) + PAYLOAD RING (RIGHT) =====
+      // ===== ROW 3: FULL-WIDTH 15-DAY PAYLOAD/CALLS TREND =====
       const row3Y = row2Y + row2H + GAP;
       const row3H = 264;
-      const rightCardW = decisionOn ? 340 : 0;
-      const leftCardW = decisionOn ? (W - PAD * 2 - GAP - rightCardW) : (W - PAD * 2);
+      const leftCardW = W - PAD * 2;
 
       // Row 3 Left: 15-Day Payload & Calls Trend
       drawGlassCard(PAD, row3Y, leftCardW, row3H, 16);
@@ -795,66 +746,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         });
       }
 
-      // Row 3 Right: Payload Interception Ring Card (3-layer mode only; in 2-layer mode it lives in Row 1 Slot 4)
-      if (decisionOn) {
-      const rx = PAD + leftCardW + GAP;
-      drawGlassCard(rx, row3Y, rightCardW, row3H, 16);
-      ctx.fillStyle = C.muted;
-      ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(isZh ? '拦截页面载荷' : 'Payload Intercepted', rx + 20, row3Y + 30);
-      ctx.fillStyle = C.subtle;
-      ctx.font = '500 10.5px ' + fontMono;
-      ctx.textAlign = 'right';
-      ctx.fillText('PAYLOAD', rx + rightCardW - 20, row3Y + 29);
-      ctx.textAlign = 'left';
 
-      ctx.fillStyle = C.ink;
-      ctx.font = '700 34px ' + fontMono;
-      ctx.fillText(s.payloadReductionPct.toFixed(1) + '%', rx + 20, row3Y + 132);
-      ctx.fillStyle = C.greenPillText;
-      ctx.font = '600 13px ' + fontSans;
-      ctx.fillText(L.kpiSavedBytes(fmtBytes(s.totalSavedBytes)), rx + 20, row3Y + 158);
-
-      // Donut ring
-      const ringCx = rx + rightCardW - 76;
-      const ringCy = row3Y + 134;
-      const ringR = 48;
-      ctx.beginPath();
-      ctx.arc(ringCx, ringCy, ringR, 0, Math.PI * 2);
-      ctx.strokeStyle = C.track;
-      ctx.lineWidth = 10;
-      ctx.stroke();
-      const ringPct = Math.max(0, Math.min(100, s.payloadReductionPct)) / 100;
-      ctx.beginPath();
-      ctx.arc(ringCx, ringCy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ringPct);
-      ctx.strokeStyle = C.emeraldMid;
-      ctx.lineWidth = 10;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-      ctx.fillStyle = C.ink;
-      ctx.font = '700 21px ' + fontMono;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(Math.round(s.payloadReductionPct) + '%', ringCx, ringCy + 1);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
-
-      // Compact bottom summary inside right card
-      ctx.beginPath();
-      ctx.moveTo(rx + 20, row3Y + row3H - 48);
-      ctx.lineTo(rx + rightCardW - 20, row3Y + row3H - 48);
-      ctx.strokeStyle = C.divider;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = C.muted;
-      ctx.font = '12px ' + fontMono;
-      ctx.fillText(fmtBytes(s.totalRawSnapshotBytes) + ' → ' + fmtBytes(s.totalReturnedBytes), rx + 20, row3Y + row3H - 22);
-      ctx.fillStyle = C.greenPillText;
-      ctx.font = '600 12px ' + fontSans;
-      ctx.textAlign = 'right';
-      ctx.fillText((isZh ? '确定性直通 ' : 'Fast ') + s.deterministicRatePct.toFixed(0) + '%', rx + rightCardW - 20, row3Y + row3H - 22);
-      ctx.textAlign = 'left';
-      }
 
       // ===== FOOTER (Left: local privacy note | Right: GitHub URL) =====
       const footY = H - 24;
@@ -888,6 +780,8 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
     document.getElementById('tab-settings').onclick = () => switchTab('settings');
     document.getElementById('tab-mcp').onclick = () => switchTab('mcp');
     document.getElementById('tab-system').onclick = () => switchTab('system');
+    const tabGuideBtn = document.getElementById('tab-guide');
+    if (tabGuideBtn) tabGuideBtn.onclick = () => switchTab('guide');
     document.getElementById('btn-goto-settings').onclick = () => switchTab('settings');
     document.getElementById('btn-empty-setup').onclick = () => {
       const target = document.getElementById('btn-empty-setup').dataset.target || 'settings';
@@ -911,7 +805,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         const res = await api('/api/demo/run', { method: 'POST', body: '{}' });
         const msg = L.onbDemoSuccess(
           res.reductionPct != null ? res.reductionPct : 95,
-          (res.estimatedSavedTokens || 0).toLocaleString(),
+          fmtGroupedInt(res.estimatedSavedTokens || 0),
           res.latencyMs || 0
         );
         if (statusEl) {
@@ -956,6 +850,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       renderAgentsList();
       renderAboutAndProducts();
       loadMoreProducts(lang);
+      if (activeTab === 'guide' && typeof renderGuideView === 'function') renderGuideView();
       if (activeTab === 'system') loadFeedbackConfig(false);
       updateKeyHint();
       try {
@@ -1016,49 +911,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
       };
     });
     const SETTINGS_ANCHOR_IDS = ['sec-provider-card', 'sec-browser-card', 'sec-tuning-card'];
-    let settingsAnchorLockUntil = 0;
-    let settingsScrollTicking = false;
-    function setActiveSettingsAnchor(targetId) {
-      document.querySelectorAll('#settings-anchor-control .seg-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.target === targetId);
-      });
-    }
-    function syncSettingsAnchorOnScroll() {
-      if (activeTab !== 'settings' || Date.now() < settingsAnchorLockUntil) return;
-      const atBottom = (window.innerHeight + window.scrollY) >= (document.documentElement.scrollHeight - 24);
-      if (atBottom) {
-        setActiveSettingsAnchor(SETTINGS_ANCHOR_IDS[SETTINGS_ANCHOR_IDS.length - 1]);
-        return;
-      }
-      let currentId = SETTINGS_ANCHOR_IDS[0];
-      for (const id of SETTINGS_ANCHOR_IDS) {
-        const el = document.getElementById(id);
-        if (el && el.getBoundingClientRect().top <= 150) {
-          currentId = id;
-        }
-      }
-      setActiveSettingsAnchor(currentId);
-    }
-    window.addEventListener('scroll', () => {
-      if (activeTab !== 'settings' || settingsScrollTicking) return;
-      settingsScrollTicking = true;
-      requestAnimationFrame(() => {
-        settingsScrollTicking = false;
-        syncSettingsAnchorOnScroll();
-      });
-    }, { passive: true });
-    document.querySelectorAll('#settings-anchor-control .seg-btn').forEach((btn) => {
-      btn.onclick = () => {
-        const targetId = btn.dataset.target;
-        settingsAnchorLockUntil = Date.now() + 650;
-        setActiveSettingsAnchor(targetId);
-        if (targetId === 'sec-tuning-card') {
-          document.getElementById('tuning-details').open = true;
-        }
-        const el = document.getElementById(targetId);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      };
-    });
+    // Configuration modules are mounted by #ab-cockpit.
     document.querySelectorAll('#mcp-client-control .seg-btn').forEach((btn) => {
       btn.onclick = () => {
         mcpClientPreset = btn.dataset.client;
@@ -1294,6 +1147,36 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
     }
     document.getElementById('prov-google').onclick = () => selectProviderCard('google', true);
     document.getElementById('prov-system-one').onclick = () => selectProviderCard('system-one', true);
+    document.getElementById('bmode-managed').onclick = () => selectBrowserModeCard('managed', true);
+    document.getElementById('bmode-extension').onclick = () => selectBrowserModeCard('extension', true);
+    const saveQuickBrowserMode = async (mode) => {
+      selectBrowserModeCard(mode, false);
+      try {
+        const updated = await api('/api/config', {
+          method: 'POST',
+          body: JSON.stringify({ patch: { browser: { mode } } }),
+        });
+        populateSettingsForm(updated);
+        if (mode === 'extension') {
+          switchTab('settings'); const el = document.getElementById('sec-browser-card');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        showToast(t().toastSaved, 'ok');
+      } catch (err) {
+        showToast(err.message, 'warn');
+      }
+    };
+    document.getElementById('onb-bmode-managed').onclick = () => saveQuickBrowserMode('managed');
+    document.getElementById('onb-bmode-extension').onclick = () => saveQuickBrowserMode('extension');
+    document.getElementById('btn-refresh-ext-status').onclick = () => loadExtensionStatus();
+    document.getElementById('btn-open-ext-folder').onclick = async () => {
+      try {
+        await api('/api/extension/open-folder', { method: 'POST', body: '{}' });
+        showToast(t().extFolderOpened, 'ok');
+      } catch (err) {
+        showToast(err.message, 'warn');
+      }
+    };
     document.getElementById('inp-api-key').addEventListener('input', () => syncKeyActionButtons());
     document.getElementById('inp-api-key').addEventListener('keydown', (ev) => {
       const hasVal = document.getElementById('inp-api-key').value.trim().length > 0;
@@ -1336,7 +1219,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         syncKeyActionButtons();
         updateKeyHint();
         await loadStatsData(false);
-        setInlineSaveStatus(t().keySavedInline, 'ok');
+        window.abPanel?.sync(); showToast(t().keySavedInline, 'ok');
       } catch (err) {
         if (err.status === 409) {
           setInlineSaveStatus(t().toastExternalChange, 'warn', t().toastSyncBtn, () => loadConfigData(true));
@@ -1376,7 +1259,7 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
     });
     document.getElementById('btn-discard').onclick = () => { if (serverConfig) populateSettingsForm(serverConfig); };
     document.getElementById('btn-reset-tuning').onclick = () => {
-      const defs = { maxDistillTokens: 3000, maxCandidates: 60, minConfidence: 0.65, minMargin: 0.15, defaultMaxSteps: 10, decisionTimeoutMs: 10000, actionTimeoutMs: 8000 };
+      const defs = AB_DEFAULTS;
       Object.entries(defs).forEach(([k, v]) => {
         document.getElementById('inp-' + k).value = v;
         const rng = document.getElementById('rng-' + k);
@@ -1492,6 +1375,8 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
           baseUrl: document.getElementById('inp-base-url').value.trim(),
           keys,
           browser: {
+            mode: getSelectedBrowserMode(),
+            extensionBridgePort: Number(document.getElementById('inp-bridge-port').value) || 19384,
             channel: document.getElementById('inp-channel').value,
             headless: !document.getElementById('inp-headed').checked,
             keepOpenOnExit: document.getElementById('inp-keep-open').checked,
@@ -1527,4 +1412,5 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         }
       }
     };
+
 `;

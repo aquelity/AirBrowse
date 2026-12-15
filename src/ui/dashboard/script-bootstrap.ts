@@ -275,7 +275,7 @@ export function buildScriptBootstrap(params: {
     applyStaticLabels();
     renderAboutAndProducts();
     maybeShowWhatsNewOnStartup();
-    Promise.all([loadStatsData(false), loadConfigData(true), loadAgentsStatus()])
+    Promise.all([loadStatsData(false), loadConfigData(true), loadAgentsStatus(), loadExtensionStatus()])
       .then(() => {
         if (latestStats && latestStats.totalCalls === 0) renderDashboard(false);
       })
@@ -283,6 +283,17 @@ export function buildScriptBootstrap(params: {
     checkAppUpdates(false, false);
     loadMoreProducts(lang);
     window.addEventListener('resize', () => fitHeroTokenSize());
+    if ('ResizeObserver' in window) {
+      const chartResize=new ResizeObserver(items=>{
+        if(!latestStats)return;
+        for(const item of items){
+          if(!item.contentRect.width) continue;
+          if(item.target.id==='trend-svg-host')renderTrendChart();
+          else if(!latestEnv || latestEnv.decisionEnabled!==false)renderDistillDistributionChart(latestStats);
+        }
+      });
+      for(const id of ['trend-svg-host','distill-svg-host']) chartResize.observe(document.getElementById(id));
+    }
     if (typeof EventSource !== 'undefined') {
       try { new EventSource('/api/events?token=' + encodeURIComponent(TOKEN)); } catch (_) {}
     }
@@ -295,6 +306,10 @@ export function buildScriptBootstrap(params: {
     setInterval(() => {
       if (isServerStopped || document.visibilityState !== 'visible') return;
       if (activeTab === 'dashboard') loadStatsData(true).catch(() => {});
-      if (activeTab === 'settings') loadConfigData(false).catch(() => {});
-    }, 4000);`;
+      if (activeTab === 'settings') {
+        loadConfigData(false).catch(() => {});
+        loadExtensionStatus().catch(() => {});
+      }
+    }, 4000);
+`;
 }

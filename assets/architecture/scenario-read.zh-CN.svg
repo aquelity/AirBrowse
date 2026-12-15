@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300">
+  <defs>
+    <style>
+      .t-title { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 15px; font-weight: 700; fill: #0F172A; }
+      .t-lane { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: 600; fill: #334155; }
+      .t-l4 { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: 600; fill: #0F172A; }
+      .t-focal { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: 700; fill: #0F766E; }
+      .t-sub { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11.5px; font-weight: 400; fill: #64748B; }
+      .card { fill: #FFFFFF; stroke: #E2E8F0; stroke-width: 1.5; }
+      .lane-bg { fill: #F8FAFC; stroke: none; }
+      .lane-bg-r { fill: #F2FDF9; stroke: none; }
+      .lane-div { fill: none; stroke: #CBD5E1; stroke-width: 1.2; stroke-dasharray: 5 5; }
+      .node-box { fill: #FFFFFF; stroke: #CBD5E1; stroke-width: 1.4; }
+      .node-focal { fill: #D1FAE5; stroke: #059669; stroke-width: 1.8; }
+      .edge { fill: none; stroke: #059669; stroke-width: 1.6; stroke-dasharray: 0 5; stroke-linecap: round; }
+      .pill-bg { fill: #FFFFFF; stroke: #A7F3D0; stroke-width: 1.2; }
+      .pill-text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 600; fill: #0F766E; }
+    </style>
+    <marker id="caret-read" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M2 2 L7 5 L2 8" fill="none" stroke="#059669" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="876" height="296" rx="16" class="card"/>
+  <rect x="18" y="48" width="414" height="234" rx="12" class="lane-bg"/>
+  <rect x="448" y="48" width="414" height="234" rx="12" class="lane-bg-r"/>
+  <line x1="440" y1="48" x2="440" y2="282" class="lane-div"/>
+
+  <text x="24" y="30" class="t-title">场景一：纯读网页（browser_read · 2 泳道 · 零小模型）</text>
+
+  <text x="225" y="72" text-anchor="middle" class="t-lane">主 AI（Codex / Claude / Cursor）</text>
+  <text x="655" y="72" text-anchor="middle" class="t-lane">AirBrowse 本地引擎</text>
+
+  <!-- Lane 1: Main AI -->
+  <rect x="76" y="96" width="298" height="62" rx="31" class="node-box"/>
+  <text x="225" y="122" text-anchor="middle" class="t-l4">发起网页读取</text>
+  <text x="225" y="142" text-anchor="middle" class="t-sub">调用 browser_read · 指定目标与模式</text>
+
+  <rect x="76" y="202" width="298" height="62" rx="31" class="node-box"/>
+  <text x="225" y="228" text-anchor="middle" class="t-l4">接收干净结果</text>
+  <text x="225" y="248" text-anchor="middle" class="t-sub">仅几 KB 结构化数据 · 直接作答不撑爆上下文</text>
+
+  <!-- Lane 2: AirBrowse -->
+  <rect x="506" y="96" width="298" height="62" rx="31" class="node-focal"/>
+  <text x="655" y="122" text-anchor="middle" class="t-focal">核心技术一 · 本地 DOM 蒸馏</text>
+  <text x="655" y="142" text-anchor="middle" class="t-sub">拦截百 KB 原始载荷 · 本地剥离广告与样式噪音</text>
+
+  <rect x="506" y="202" width="298" height="62" rx="31" class="node-box"/>
+  <text x="655" y="228" text-anchor="middle" class="t-l4">按需结构化提取</text>
+  <text x="655" y="248" text-anchor="middle" class="t-sub">正文 / 表格 / 表单值（密码脱敏）/ 报错 / 局部图</text>
+
+  <!-- Edges -->
+  <path d="M 382 127 L 498 127" class="edge" marker-end="url(#caret-read)"/>
+  <rect x="398" y="115" width="84" height="24" rx="12" class="pill-bg"/>
+  <text x="440" y="131" text-anchor="middle" class="pill-text">1 次下发</text>
+
+  <path d="M 655 166 L 655 194" class="edge" marker-end="url(#caret-read)"/>
+
+  <path d="M 498 233 L 382 233" class="edge" marker-end="url(#caret-read)"/>
+  <rect x="388" y="221" width="104" height="24" rx="12" class="pill-bg"/>
+  <text x="440" y="237" text-anchor="middle" class="pill-text">1 次极简回传</text>
+</svg>

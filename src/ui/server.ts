@@ -1,8 +1,14 @@
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ExtensionBridgeServer,
+  getOrCreateBridgeToken,
+  probeExtensionBridge,
+} from '../browser/extension-bridge.js';
 import { detectLocalBrowser } from '../browser/manager.js';
 import {
   loadConfig,
@@ -222,10 +228,21 @@ export async function startUiServer(options: {
     '/assets/products/noppima.png': { file: path.join(pkgRoot, 'assets', 'products', 'noppima.png'), mime: 'image/png' },
     '/assets/products/kaluli.png': { file: path.join(pkgRoot, 'assets', 'products', 'kaluli.png'), mime: 'image/png' },
     '/assets/products/method.png': { file: path.join(pkgRoot, 'assets', 'products', 'method.png'), mime: 'image/png' },
+    '/assets/architecture/scenario-read.zh-CN.svg': { file: path.join(pkgRoot, 'assets', 'architecture', 'scenario-read.zh-CN.svg'), mime: 'image/svg+xml' },
+    '/assets/architecture/scenario-read.svg': { file: path.join(pkgRoot, 'assets', 'architecture', 'scenario-read.svg'), mime: 'image/svg+xml' },
+    '/assets/architecture/scenario-act.zh-CN.svg': { file: path.join(pkgRoot, 'assets', 'architecture', 'scenario-act.zh-CN.svg'), mime: 'image/svg+xml' },
+    '/assets/architecture/scenario-act.svg': { file: path.join(pkgRoot, 'assets', 'architecture', 'scenario-act.svg'), mime: 'image/svg+xml' },
+    '/assets/architecture/tech-1-dom-distill.zh-CN.gif': { file: path.join(pkgRoot, 'assets', 'architecture', 'tech-1-dom-distill.zh-CN.gif'), mime: 'image/gif' },
+    '/assets/architecture/tech-1-dom-distill.gif': { file: path.join(pkgRoot, 'assets', 'architecture', 'tech-1-dom-distill.gif'), mime: 'image/gif' },
+    '/assets/architecture/tech-2-round-compress.zh-CN.gif': { file: path.join(pkgRoot, 'assets', 'architecture', 'tech-2-round-compress.zh-CN.gif'), mime: 'image/gif' },
+    '/assets/architecture/tech-2-round-compress.gif': { file: path.join(pkgRoot, 'assets', 'architecture', 'tech-2-round-compress.gif'), mime: 'image/gif' },
+    '/assets/architecture/tech-3-deterministic-fastpath.zh-CN.gif': { file: path.join(pkgRoot, 'assets', 'architecture', 'tech-3-deterministic-fastpath.zh-CN.gif'), mime: 'image/gif' },
+    '/assets/architecture/tech-3-deterministic-fastpath.gif': { file: path.join(pkgRoot, 'assets', 'architecture', 'tech-3-deterministic-fastpath.gif'), mime: 'image/gif' },
   };
 
   let boundPort = 0;
   let activeStreams = 0;
+  let bridge: ExtensionBridgeServer | null = null;
   let shutdownTimer: ReturnType<typeof setTimeout> | undefined;
   const clearShutdownTimer = () => {
     if (shutdownTimer) {
@@ -233,15 +250,40 @@ export async function startUiServer(options: {
       shutdownTimer = undefined;
     }
   };
+  const closeBridgeSafe = () => {
+    const activeBridge = bridge;
+    bridge = null;
+    if (activeBridge) {
+      return activeBridge.close().catch(() => {});
+    }
+    return Promise.resolve();
+  };
   const scheduleIdleExit = (delayMs: number) => {
     if (options.openBrowser === false) return;
     clearShutdownTimer();
     shutdownTimer = setTimeout(() => {
       if (activeStreams === 0) {
-        server.close(() => process.exit(0));
+        void closeBridgeSafe().finally(() => {
+          server.close(() => process.exit(0));
+        });
       }
     }, delayMs);
     shutdownTimer.unref();
+  };
+
+  const openLocalDirectory = (dirPath: string): boolean => {
+    try {
+      if (process.platform === 'darwin') {
+        execFile('open', [dirPath], () => {});
+      } else if (process.platform === 'win32') {
+        execFile('explorer.exe', [dirPath], { windowsHide: true }, () => {});
+      } else {
+        execFile('xdg-open', [dirPath], () => {});
+      }
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const server = http.createServer(async (req, res) => {
@@ -597,6 +639,47 @@ export async function startUiServer(options: {
           return;
         }
 
+        if (req.method === 'GET' && pathname === '/api/extension/status') {
+          const config = loadConfig();
+          const port = config.browser.extensionBridgePort;
+          const extensionDir = path.join(pkgRoot, 'extension');
+          const extensionAvailable = fs.existsSync(path.join(extensionDir, 'manifest.json'));
+          const bridgeToken = bridge ? bridge.getToken() : getOrCreateBridgeToken(config.homeDir);
+          const bridgeTokenMask =
+            bridgeToken.length >= 10
+              ? `${bridgeToken.slice(0, 4)}••••${bridgeToken.slice(-4)}`
+              : '••••';
+          let status = bridge ? bridge.getStatus() : null;
+          if (!status) {
+            status = (await probeExtensionBridge(port, bridgeToken)) ?? {
+              running: false,
+              port,
+              connected: false,
+              allowAiControl: true,
+              managedTabs: [],
+            };
+          }
+          sendJson(res, 200, {
+            ...status,
+            mode: config.browser.mode,
+            extensionDir,
+            extensionAvailable,
+            bridgeTokenMask,
+          });
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/extension/open-folder') {
+          const extensionDir = path.join(pkgRoot, 'extension');
+          if (!fs.existsSync(extensionDir)) {
+            sendJson(res, 404, { ok: false, error: 'Extension directory not found' });
+            return;
+          }
+          const opened = openLocalDirectory(extensionDir);
+          sendJson(res, 200, { ok: opened, path: extensionDir });
+          return;
+        }
+
         if (req.method === 'POST' && pathname === '/api/desktop/install') {
           const created = installDesktopShortcut();
           sendJson(res, 200, created);
@@ -606,7 +689,9 @@ export async function startUiServer(options: {
         if (req.method === 'POST' && pathname === '/api/shutdown') {
           sendJson(res, 200, { status: 'closing' });
           setTimeout(() => {
-            server.close(() => process.exit(0));
+            void closeBridgeSafe().finally(() => {
+              server.close(() => process.exit(0));
+            });
           }, 120);
           return;
         }
@@ -633,6 +718,22 @@ export async function startUiServer(options: {
   boundPort = addr.port;
   const url = `http://${LOOPBACK_HOST}:${boundPort}/?token=${token}`;
 
+  try {
+    const initConfig = loadConfig();
+    const candidateBridge = new ExtensionBridgeServer({
+      port: initConfig.browser.extensionBridgePort,
+      version,
+      homeDir: initConfig.homeDir,
+      metricsPath: initConfig.metricsPath,
+      consoleUrl: url,
+    });
+    await candidateBridge.start();
+    bridge = candidateBridge;
+  } catch {
+    // Another AirBrowse process may already own the local bridge port; /api/extension/status falls back to probing it.
+    bridge = null;
+  }
+
   if (options.openBrowser !== false) {
     if (options.appWindow) {
       openInAppWindow(url);
@@ -644,9 +745,10 @@ export async function startUiServer(options: {
 
   return {
     url,
-    close: () => {
+    close: async () => {
       clearShutdownTimer();
-      return new Promise<void>((resolve) => server.close(() => resolve()));
+      await closeBridgeSafe();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
 }

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AirBrowse</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="popup-body">
+  <div class="popup-shell">
+    <!-- Flush Top Header -->
+    <header class="popup-header">
+      <div class="brand-row">
+        <img class="brand-logo" src="icons/icon48.png" alt="AirBrowse" />
+        <span class="brand-name" id="lbl-app-name">AirBrowse</span>
+      </div>
+      <div class="header-right">
+        <span class="status-inline" id="status-chip">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-text">…</span>
+        </span>
+        <button class="icon-btn" id="btn-toggle-settings" type="button" title="Settings" aria-label="Settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Inline Lightweight Settings Drawer -->
+    <section class="settings-drawer hidden" id="settings-drawer">
+      <div class="field-group">
+        <span class="field-label" id="lbl-settings-lang">语言 / Language</span>
+        <div class="lang-seg" role="group" aria-label="Language">
+          <button class="lang-seg-btn" id="btn-lang-zh" type="button" data-lang="zh-CN">简体中文</button>
+          <button class="lang-seg-btn" id="btn-lang-en" type="button" data-lang="en">English</button>
+        </div>
+      </div>
+      <details class="advanced-settings" id="advanced-settings">
+        <summary class="advanced-summary">
+          <span id="lbl-settings-advanced"></span>
+          <span class="advanced-action" id="lbl-settings-advanced-action"></span>
+        </summary>
+        <div class="advanced-body">
+          <div class="field-group">
+            <label class="field-label" for="inp-port" id="lbl-settings-port"></label>
+            <input class="input mono" id="inp-port" type="number" min="1024" max="65535" value="19384" />
+            <div class="field-hint" id="lbl-settings-port-hint"></div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="inp-token" id="lbl-settings-token"></label>
+            <input class="input mono" id="inp-token" type="password" autocomplete="off" />
+            <div class="field-hint" id="lbl-settings-token-hint"></div>
+          </div>
+        </div>
+      </details>
+      <div class="drawer-actions">
+        <button class="drawer-link-btn" id="btn-replay-guide" type="button"></button>
+        <button class="btn btn-primary" id="btn-save-settings" type="button"></button>
+      </div>
+    </section>
+
+    <!-- Connected View (Flat, Hairline-Divided, Zero Box-in-Box) -->
+    <section class="popup-connected hidden" id="view-connected">
+      <!-- Permanent Hero: All-Time Savings on Top + Today Sub-Row Below -->
+      <button class="value-hero" id="card-today-savings" type="button">
+        <div class="value-hero-head">
+          <span class="value-hero-label" id="lbl-savings-total-title"></span>
+          <span class="value-hero-link" id="lbl-savings-tag"></span>
+        </div>
+
+        <div class="value-hero-main">
+          <div class="value-hero-figure">
+            <span class="value-hero-tokens num" id="val-total-tokens">0</span>
+            <span class="value-hero-unit" id="lbl-savings-unit">Tokens</span>
+          </div>
+          <span class="value-hero-cost num hidden" id="val-total-cost"></span>
+        </div>
+
+        <div class="value-hero-meta" id="total-metrics-row">
+          <span><span id="lbl-noise-k"></span> <strong class="num" id="val-total-noise">0%</strong></span>
+          <span class="meta-sep">·</span>
+          <span><span id="lbl-turns-k"></span> <strong class="num" id="val-total-turns">0</strong></span>
+        </div>
+        <div class="value-hero-empty hidden" id="total-empty-hint"></div>
+
+        <!-- Today Sub-Row -->
+        <div class="today-strip">
+          <span class="today-strip-label" id="lbl-savings-today"></span>
+          <span class="today-strip-val num" id="val-today-summary"></span>
+        </div>
+      </button>
+
+      <!-- Global AI Control Switch Row -->
+      <div class="control-row">
+        <div class="control-copy">
+          <div class="toggle-title" id="lbl-allow-ai"></div>
+          <div class="toggle-sub" id="lbl-allow-ai-sub"></div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="inp-allow-ai" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- Emergency Stop Row (shown ONLY when current tab is actively controlled by AI) -->
+      <div class="stop-row hidden" id="tab-action-wrap">
+        <button class="btn btn-danger-outline btn-full" id="btn-toggle-tab" type="button"></button>
+        <div class="tab-current-note hidden" id="lbl-tab-managed-note"></div>
+      </div>
+
+      <!-- Flush Footer -->
+      <footer class="popup-footer">
+        <span class="managed-count num" id="lbl-managed-count"></span>
+        <button class="link-action" id="btn-open-console" type="button"></button>
+      </footer>
+    </section>
+
+    <!-- Disconnected View -->
+    <section class="offline-section hidden" id="view-disconnected">
+      <div class="offline-title" id="lbl-offline-title"></div>
+      <p class="offline-desc" id="lbl-offline-desc"></p>
+      <div class="cmd-box">
+        <code>npx -y @aquelity/airbrowse@latest start</code>
+        <button class="btn" id="btn-copy-cmd" type="button" style="padding:4px 8px;font-size:11px;"></button>
+      </div>
+      <div class="offline-actions">
+        <button class="btn btn-primary" id="btn-reconnect" type="button"></button>
+        <button class="btn" id="btn-open-guide" type="button"></button>
+      </div>
+    </section>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

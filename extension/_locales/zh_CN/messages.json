@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AirBrowse"
+  },
+  "extDescription": {
+    "message": "低上下文浏览器 MCP：通过本地 DOM 蒸馏帮 AI 大幅节省 tokens 与轮次，纯本地运行，安全操控你的日常浏览器。"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AirBrowse"
+  },
+  "extDescription": {
+    "message": "Low-context browser MCP: local DOM distillation cuts AI tokens and turns, safely automating your daily browser 100% locally."
+  }
+}

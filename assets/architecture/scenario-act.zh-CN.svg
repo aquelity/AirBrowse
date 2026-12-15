@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 612" width="880" height="612">
+  <defs>
+    <style>
+      .t-title { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 15px; font-weight: 700; fill: #0F172A; }
+      .t-lane { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: 600; fill: #334155; }
+      .t-l4 { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: 600; fill: #0F172A; }
+      .t-focal { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 13px; font-weight: 700; fill: #0F766E; }
+      .t-sub { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 400; fill: #64748B; }
+      .card { fill: #FFFFFF; stroke: #E2E8F0; stroke-width: 1.5; }
+      .lane-bg { fill: #F8FAFC; stroke: none; }
+      .lane-bg-m { fill: #F2FDF9; stroke: none; }
+      .lane-bg-r { fill: #FFFBEB; stroke: none; }
+      .lane-div { fill: none; stroke: #CBD5E1; stroke-width: 1.2; stroke-dasharray: 5 5; }
+      .node-box { fill: #FFFFFF; stroke: #CBD5E1; stroke-width: 1.4; }
+      .node-focal { fill: #D1FAE5; stroke: #059669; stroke-width: 1.8; }
+      .node-amber { fill: #FFFFFF; stroke: #D97706; stroke-width: 1.5; }
+      .edge { fill: none; stroke: #059669; stroke-width: 1.6; stroke-dasharray: 0 5; stroke-linecap: round; }
+      .edge-amber { fill: none; stroke: #D97706; stroke-width: 1.6; stroke-dasharray: 0 5; stroke-linecap: round; }
+      .pill-bg { fill: #FFFFFF; stroke: #A7F3D0; stroke-width: 1.2; }
+      .pill-amber { fill: #FFFFFF; stroke: #FDE68A; stroke-width: 1.2; }
+      .pill-text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 600; fill: #0F766E; }
+      .pill-text-a { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif; font-size: 11px; font-weight: 600; fill: #B45309; }
+    </style>
+    <marker id="caret-act" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M2 2 L7 5 L2 8" fill="none" stroke="#059669" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="caret-act-a" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M2 2 L7 5 L2 8" fill="none" stroke="#D97706" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect x="2" y="2" width="876" height="608" rx="16" class="card"/>
+  <rect x="18" y="48" width="210" height="546" rx="12" class="lane-bg"/>
+  <rect x="256" y="48" width="364" height="546" rx="12" class="lane-bg-m"/>
+  <rect x="648" y="48" width="214" height="546" rx="12" class="lane-bg-r"/>
+
+  <line x1="242" y1="48" x2="242" y2="594" class="lane-div"/>
+  <line x1="634" y1="48" x2="634" y2="594" class="lane-div"/>
+
+  <text x="24" y="30" class="t-title">场景二：操作网页（browser_act / browser_run_steps · 3 泳道 · 串联三大核心技术）</text>
+
+  <!-- Lane headers -->
+  <text x="123" y="72" text-anchor="middle" class="t-lane">主 AI（Codex / Claude）</text>
+  <text x="438" y="72" text-anchor="middle" class="t-lane">AirBrowse 本地引擎</text>
+  <text x="755" y="70" text-anchor="middle" class="t-lane">判断小模型（可选）</text>
+  <text x="755" y="86" text-anchor="middle" class="t-sub">Gemini / JEV / 自部署端点</text>
+
+  <!-- Lane 1 (Left): Main AI -->
+  <rect x="34" y="102" width="178" height="52" rx="26" class="node-box"/>
+  <text x="123" y="124" text-anchor="middle" class="t-l4">一次下发多步意图</text>
+  <text x="123" y="142" text-anchor="middle" class="t-sub">browser_run_steps</text>
+
+  <rect x="34" y="532" width="178" height="52" rx="26" class="node-box"/>
+  <text x="123" y="554" text-anchor="middle" class="t-l4">接收回执 / 拍板重派</text>
+  <text x="123" y="572" text-anchor="middle" class="t-sub">完结汇报或存疑接管</text>
+
+  <!-- Lane 2 (Middle): AirBrowse Local Engine -->
+  <rect x="344" y="102" width="252" height="52" rx="26" class="node-focal"/>
+  <text x="470" y="124" text-anchor="middle" class="t-focal">核心技术二 · 多步轮次压缩</text>
+  <text x="470" y="142" text-anchor="middle" class="t-sub">本地连跑多步 · 拦截中间往返</text>
+
+  <rect x="344" y="178" width="252" height="48" rx="24" class="node-box"/>
+  <text x="470" y="206" text-anchor="middle" class="t-l4">形成本地多步任务队列</text>
+
+  <rect x="344" y="264" width="252" height="52" rx="26" class="node-focal"/>
+  <text x="470" y="286" text-anchor="middle" class="t-focal">核心技术一 · 本地 DOM 蒸馏</text>
+  <text x="470" y="304" text-anchor="middle" class="t-sub">拦截整页载荷 · 仅留精简候选</text>
+
+  <rect x="344" y="362" width="252" height="52" rx="26" class="node-focal"/>
+  <text x="470" y="384" text-anchor="middle" class="t-focal">核心技术三 · 确定性直通（零 AI）</text>
+  <text x="470" y="402" text-anchor="middle" class="t-sub">唯一匹配直执行（明确选择器免蒸馏）</text>
+
+  <rect x="344" y="446" width="252" height="48" rx="24" class="node-box"/>
+  <text x="470" y="474" text-anchor="middle" class="t-l4">单步任务执行与状态校验</text>
+
+  <rect x="344" y="534" width="252" height="48" rx="24" class="node-box"/>
+  <text x="470" y="562" text-anchor="middle" class="t-l4">汇总执行回执 / 存疑项</text>
+
+  <!-- Lane 3 (Right): Optional Small Decision Model -->
+  <rect x="664" y="362" width="182" height="52" rx="26" class="node-amber"/>
+  <text x="755" y="384" text-anchor="middle" class="t-l4">第三层小模型兜底</text>
+  <text x="755" y="402" text-anchor="middle" class="t-sub">未命中时 · ≤3.5K 单选</text>
+
+  <!-- Edges -->
+  <!-- L1 -> M1 -->
+  <path d="M 218 128 L 336 128" class="edge" marker-end="url(#caret-act)"/>
+  <rect x="242" y="116" width="66" height="24" rx="12" class="pill-bg"/>
+  <text x="275" y="132" text-anchor="middle" class="pill-text">1次下发</text>
+
+  <!-- M1 -> M2 -->
+  <path d="M 470 158 L 470 172" class="edge" marker-end="url(#caret-act)"/>
+
+  <!-- M2 -> M3 -->
+  <path d="M 470 230 L 470 258" class="edge" marker-end="url(#caret-act)"/>
+  <text x="480" y="248" class="pill-text">依次派发单步任务</text>
+
+  <!-- M3 -> M4 (rule hit) -->
+  <path d="M 470 320 L 470 356" class="edge" marker-end="url(#caret-act)"/>
+  <text x="412" y="348" text-anchor="middle" class="pill-text">规则命中</text>
+
+  <!-- M3 -> R1 (rule miss branch) -->
+  <path d="M 470 336 L 739 336 Q 755 336 755 352 L 755 356" class="edge-amber" marker-end="url(#caret-act-a)"/>
+  <rect x="596" y="324" width="76" height="24" rx="12" class="pill-amber"/>
+  <text x="634" y="340" text-anchor="middle" class="pill-text-a">规则未命中</text>
+
+  <!-- M4 -> M5 -->
+  <path d="M 470 418 L 470 440" class="edge" marker-end="url(#caret-act)"/>
+
+  <!-- R1 -> M5 (decidable: return choice) & R1 -> M6 (ambiguous/no-key: handoff) -->
+  <path d="M 755 418 L 755 454 Q 755 470 739 470 L 604 470" class="edge-amber" marker-end="url(#caret-act-a)"/>
+  <rect x="628" y="458" width="108" height="24" rx="12" class="pill-amber"/>
+  <text x="682" y="474" text-anchor="middle" class="pill-text-a">可判断 · 返回单选</text>
+
+  <path d="M 755 470 L 755 542 Q 755 558 739 558 L 604 558" class="edge-amber" marker-end="url(#caret-act-a)"/>
+  <rect x="614" y="546" width="132" height="24" rx="12" class="pill-amber"/>
+  <text x="680" y="562" text-anchor="middle" class="pill-text-a">不可判断 · 存疑交回</text>
+
+  <!-- M5 -> M2 (local multi-step loop on left corridor) -->
+  <path d="M 338 470 L 308 470 Q 292 470 292 454 L 292 218 Q 292 202 308 202 L 336 202" class="edge" marker-end="url(#caret-act)"/>
+  <rect x="259" y="324" width="66" height="24" rx="12" class="pill-bg"/>
+  <text x="292" y="340" text-anchor="middle" class="pill-text">还有下步</text>
+
+  <!-- M5 -> M6 (all done or failed) -->
+  <path d="M 470 498 L 470 528" class="edge" marker-end="url(#caret-act)"/>
+  <text x="480" y="517" class="pill-text">全部完成 / 校验异常</text>
+
+  <!-- M6 -> L2 -->
+  <path d="M 338 558 L 218 558" class="edge" marker-end="url(#caret-act)"/>
+  <rect x="234" y="546" width="90" height="24" rx="12" class="pill-bg"/>
+  <text x="279" y="562" text-anchor="middle" class="pill-text">回执/存疑项</text>
+
+  <!-- L2 -> L1 (re-dispatch after main AI decision) -->
+  <path d="M 123 526 L 123 160" class="edge-amber" marker-end="url(#caret-act-a)"/>
+  <rect x="69" y="324" width="108" height="24" rx="12" class="pill-amber"/>
+  <text x="123" y="340" text-anchor="middle" class="pill-text-a">存疑拍板后重派</text>
+</svg>

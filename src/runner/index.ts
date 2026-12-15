@@ -915,9 +915,11 @@ export class SmartBrowseRunner {
     config: ResolvedConfig,
     options: {
       pageId?: string;
-      mode: 'text' | 'structured' | 'diagnostic' | 'form';
+      mode: 'text' | 'structured' | 'diagnostic' | 'form' | 'screenshot';
       scope?: string;
       maxBytes?: number;
+      fullPage?: boolean;
+      quality?: number;
     }
   ): Promise<{
     pageId: string;
@@ -926,11 +928,163 @@ export class SmartBrowseRunner {
     content: string;
     truncated: boolean;
     scopeMatched?: boolean;
-    scopeFallback?: 'full_page';
+    scopeFallback?: 'full_page' | 'viewport';
+    imageBase64?: string;
+    imageMimeType?: 'image/jpeg';
+    imageBytes?: number;
     metrics: ExecutionMetrics;
   }> {
     const start = Date.now();
     const maxBytes = Math.max(256, Math.min(options.maxBytes ?? 4000, 16000));
+
+    if (options.mode === 'screenshot') {
+      const quality = Math.max(30, Math.min(Math.round(options.quality ?? 75), 95));
+      const fullPage = Boolean(options.fullPage);
+      const shotPayload = await this.sessions.runExclusive(options.pageId, async (page, state) => {
+        const title = await page.title().catch(() => '');
+        const url = page.url();
+        const domBytes = await page
+          .evaluate(() => Math.min(document.body?.innerHTML.length ?? 0, 120_000))
+          .catch(() => 0);
+
+        let scopeMatched: boolean | undefined;
+        let buffer: Buffer | null = null;
+        const trimmedScope = (options.scope ?? '').trim();
+
+        if (trimmedScope) {
+          try {
+            const loc = page.locator(trimmedScope).first();
+            if (await loc.isVisible({ timeout: 500 }).catch(() => false)) {
+              buffer = await loc.screenshot({ type: 'jpeg', quality, timeout: 10000 });
+              scopeMatched = true;
+            }
+          } catch {
+            // Invalid CSS selector or screenshot failure; try text/container match below
+          }
+
+          if (!buffer) {
+            const matchedAttr = `sb-shot-${Date.now()}`;
+            const found = await page
+              .evaluate(
+                ({ needle, marker }) => {
+                  const lower = needle.toLowerCase();
+                  const els = Array.from(
+                    document.querySelectorAll(
+                      'canvas, svg, [role="dialog"], main, section, article, table, form, [class*="chart"], [class*="card"], [class*="modal"]'
+                    )
+                  );
+                  for (const el of els) {
+                    const rect = el.getBoundingClientRect();
+                    if (rect.width < 10 || rect.height < 10) continue;
+                    const text = (el.textContent || el.getAttribute('aria-label') || '').toLowerCase();
+                    if (text.includes(lower)) {
+                      el.setAttribute('data-sb-shot', marker);
+                      return true;
+                    }
+                  }
+                  return false;
+                },
+                { needle: trimmedScope, marker: matchedAttr }
+              )
+              .catch(() => false);
+
+            if (found) {
+              try {
+                const loc = page.locator(`[data-sb-shot="${matchedAttr}"]`).first();
+                buffer = await loc.screenshot({ type: 'jpeg', quality, timeout: 10000 });
+                scopeMatched = true;
+              } catch {
+                // Fall back to viewport screenshot
+              } finally {
+                await page
+                  .evaluate((marker) => {
+                    document
+                      .querySelectorAll(`[data-sb-shot="${marker}"]`)
+                      .forEach((el) => el.removeAttribute('data-sb-shot'));
+                  }, matchedAttr)
+                  .catch(() => {});
+              }
+            }
+          }
+
+          if (!buffer) {
+            scopeMatched = false;
+          }
+        }
+
+        if (!buffer) {
+          buffer = await page.screenshot({ type: 'jpeg', quality, fullPage, timeout: 10000 });
+        }
+
+        const imageBase64 = buffer.toString('base64');
+        const imageBytes = buffer.byteLength;
+        const rawSnapshotBytes = Math.max(domBytes, imageBytes);
+        return {
+          pageId: state.pageId,
+          title,
+          url,
+          imageBase64,
+          imageBytes,
+          scopeMatched,
+          rawSnapshotBytes,
+        };
+      });
+
+      const returnedBytes = shotPayload.imageBytes;
+      const savedBytes = Math.max(0, shotPayload.rawSnapshotBytes - returnedBytes);
+      const payloadReductionPct =
+        shotPayload.rawSnapshotBytes > 0
+          ? Number(((savedBytes / shotPayload.rawSnapshotBytes) * 100).toFixed(1))
+          : 0;
+
+      const metrics: ExecutionMetrics = {
+        stepsExecuted: 1,
+        savedMainModelTurns: 0,
+        deterministicSteps: 1,
+        decisionCalls: 0,
+        decisionInputTokens: 0,
+        rawSnapshotBytes: shotPayload.rawSnapshotBytes,
+        returnedBytes,
+        payloadReductionPct,
+        estimatedDecisionCostUsd: 0,
+        latencyMs: Date.now() - start,
+      };
+
+      if (config.ui.statsEnabled) {
+        appendTelemetryEvent(config.metricsPath, {
+          ts: new Date().toISOString(),
+          tool: 'browser_read',
+          domain: extractSafeDomain(shotPayload.url, config.ui.recordDomain),
+          status: 'completed',
+          stepsExecuted: 1,
+          savedMainModelTurns: 0,
+          deterministicSteps: 1,
+          rawSnapshotBytes: shotPayload.rawSnapshotBytes,
+          returnedBytes,
+          provider: 'none',
+          model: 'deterministic',
+          decisionCalls: 0,
+          decisionInputTokens: 0,
+          distilledTokens: Math.round(returnedBytes / 4),
+          estimatedCostUsd: 0,
+          latencyMs: metrics.latencyMs,
+        });
+      }
+
+      return {
+        pageId: shotPayload.pageId,
+        title: shotPayload.title,
+        url: shotPayload.url,
+        content: `[JPEG screenshot captured (${shotPayload.imageBytes} bytes, quality=${quality}${shotPayload.scopeMatched ? `, scope="${options.scope}"` : fullPage ? ', fullPage' : ', viewport'})]`,
+        truncated: false,
+        ...(shotPayload.scopeMatched !== undefined ? { scopeMatched: shotPayload.scopeMatched } : {}),
+        ...(shotPayload.scopeMatched === false ? { scopeFallback: 'viewport' as const } : {}),
+        imageBase64: shotPayload.imageBase64,
+        imageMimeType: 'image/jpeg',
+        imageBytes: shotPayload.imageBytes,
+        metrics,
+      };
+    }
 
     const payload = await this.sessions.runExclusive(options.pageId, async (page, state) => {
       const title = await page.title().catch(() => '');

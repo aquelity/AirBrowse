@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AirBrowse — Setup</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="onboarding-body">
+  <div class="onb-container">
+    <header class="onb-topbar">
+      <div class="brand-row">
+        <img class="brand-logo" src="icons/icon48.png" alt="AirBrowse" style="width:30px;height:30px;" />
+        <div>
+          <div class="brand-name" id="onb-brand-name">AirBrowse</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="badge badge-green" id="onb-local-badge"></span>
+        <a class="btn onb-github-link" id="btn-github-link" href="https://github.com/aquelity/AirBrowse" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <button class="btn" id="btn-switch-lang" type="button"></button>
+      </div>
+    </header>
+
+    <!-- Branch A: Local AirBrowse NOT detected (Store New User) -->
+    <main class="hidden" id="branch-new-user">
+      <section class="card onb-hero">
+        <span class="badge badge-amber" id="new-status-badge"></span>
+        <h1 id="new-title"></h1>
+        <p id="new-subtitle"></p>
+
+        <!-- Compact 3-Step Architecture Flow -->
+        <div class="how-strip">
+          <div class="how-label" id="how-title"></div>
+          <div class="how-grid">
+            <div class="how-node">
+              <div class="how-node-title" id="how1-title"></div>
+              <div class="how-node-desc" id="how1-desc"></div>
+            </div>
+            <div class="how-arrow" aria-hidden="true">→</div>
+            <div class="how-node is-core">
+              <div class="how-node-title" id="how2-title"></div>
+              <div class="how-node-desc" id="how2-desc"></div>
+            </div>
+            <div class="how-arrow" aria-hidden="true">→</div>
+            <div class="how-node">
+              <div class="how-node-title" id="how3-title"></div>
+              <div class="how-node-desc" id="how3-desc"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="value-grid">
+          <div class="value-item">
+            <h3 id="val1-title"></h3>
+            <p id="val1-desc"></p>
+          </div>
+          <div class="value-item">
+            <h3 id="val2-title"></h3>
+            <p id="val2-desc"></p>
+          </div>
+          <div class="value-item">
+            <h3 id="val3-title"></h3>
+            <p id="val3-desc"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="steps-list" style="margin-top:14px;">
+        <div class="card step-card">
+          <div class="step-head">
+            <div class="step-title-wrap">
+              <span class="step-num">1</span>
+              <span class="step-title" id="step1-title"></span>
+            </div>
+          </div>
+          <p class="step-desc" id="step1-desc"></p>
+          <div class="cmd-box" style="margin-bottom:0;padding:10px 14px;font-size:13px;">
+            <code>npx -y @aquelity/airbrowse@latest start</code>
+            <button class="btn btn-primary" id="btn-onb-copy" type="button"></button>
+          </div>
+        </div>
+
+        <div class="card step-card" id="step2-card">
+          <div class="step-head">
+            <div class="step-title-wrap">
+              <span class="step-num">2</span>
+              <span class="step-title" id="step2-title"></span>
+            </div>
+          </div>
+          <div class="heartbeat-row">
+            <div class="heartbeat-left">
+              <span class="status-dot warn" id="step2-dot"></span>
+              <span id="step2-status"></span>
+            </div>
+            <button class="btn" id="btn-check-now" type="button"></button>
+          </div>
+        </div>
+
+        <div class="card step-card">
+          <div class="step-head">
+            <div class="step-title-wrap">
+              <span class="step-num">3</span>
+              <span class="step-title" id="step3-title"></span>
+            </div>
+          </div>
+          <p class="step-desc" id="step3-desc"></p>
+        </div>
+      </section>
+    </main>
+
+    <!-- Branch B: Local AirBrowse DETECTED (Existing User) -->
+    <main class="hidden" id="branch-existing-user">
+      <section class="card onb-hero">
+        <span class="badge badge-green" id="exist-badge"></span>
+        <h1 id="exist-title"></h1>
+        <p id="exist-subtitle"></p>
+      </section>
+
+      <section class="steps-list" style="margin-top:14px;">
+        <div class="card step-card is-done">
+          <div class="step-title" id="quick1-title"></div>
+          <p class="step-desc" id="quick1-desc"></p>
+        </div>
+        <div class="card step-card is-done">
+          <div class="step-title" id="quick2-title"></div>
+          <p class="step-desc" id="quick2-desc"></p>
+        </div>
+        <div class="onb-cta-row">
+          <a class="btn onb-github-link" id="btn-exist-github" href="https://github.com/aquelity/AirBrowse" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+          <button class="btn btn-primary" id="btn-back-console" type="button" style="padding:10px 18px;font-size:13.5px;"></button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="onboarding.js"></script>
+</body>
+</html>

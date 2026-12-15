@@ -4,7 +4,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       const c = 2 * Math.PI * r;
       const clamped = Math.max(0, Math.min(100, pct));
       const dash = (clamped / 100) * c;
-      const mainFontSize = subText ? '16' : (size >= 80 ? '20' : '11.5');
+      const mainFontSize = subText ? '16' : (size >= 80 ? '20' : (String(centerText).length >= 5 ? '11' : '11.5'));
       return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 ' + size + ' ' + size + '">' +
         '<circle cx="' + (size/2) + '" cy="' + (size/2) + '" r="' + r + '" fill="none" stroke="' + P.ringTrack + '" stroke-width="' + strokeWidth + '"/>' +
         '<circle cx="' + (size/2) + '" cy="' + (size/2) + '" r="' + r + '" fill="none" stroke="' + P.ringStroke + '" stroke-width="' + strokeWidth + '" stroke-linecap="round" stroke-dasharray="' + dash.toFixed(2) + ' ' + c.toFixed(2) + '" transform="rotate(-90 ' + (size/2) + ' ' + (size/2) + ')"/>' +
@@ -32,7 +32,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
 
     function fmtHeroTokens(n) {
       const val = Math.max(0, Math.round(Number(n) || 0));
-      if (val < 100000) return val.toLocaleString('en-US');
+      if (val < 100000) return fmtGroupedInt(val);
       return (val / 1000).toFixed(2) + 'K';
     }
 
@@ -40,9 +40,9 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       const stage = document.getElementById('hero-token-stage');
       const numEl = document.getElementById('val-saved-tokens-hero');
       if (!stage || !numEl) return;
-      const maxW = stage.clientWidth;
+      const maxW = stage.clientWidth - stage.querySelector('.ab-unit').offsetWidth - 14;
       if (maxW <= 0) return;
-      let size = 48;
+      let size = stage.clientWidth < 430 ? 42 : 54;
       numEl.style.fontSize = size + 'px';
       while (numEl.scrollWidth > maxW && size > 20) {
         size -= 1;
@@ -144,7 +144,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
             const eased = 1 - Math.pow(1 - progress, 1.8);
             const currentVal = progress >= 1 ? target : Math.round(startVal + delta * eased);
             heroDisplayNumeric = currentVal;
-            applyHeroOdometerText(el, fmtHeroTokens(currentVal), true);
+            applyHeroOdometerText(el, fmtGroupedInt(currentVal), true);
             if (progress < 1) {
               heroAnimRaf = requestAnimationFrame(tick);
             } else {
@@ -159,7 +159,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
 
       el.classList.remove('is-rolling');
       heroDisplayNumeric = target;
-      applyHeroOdometerText(el, fmtHeroTokens(target), false);
+      applyHeroOdometerText(el, fmtGroupedInt(target), false);
     }
 
     const kpiAnimMap = {};
@@ -215,11 +215,11 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       const host = document.getElementById('trend-svg-host');
       const tooltip = document.getElementById('trend-tooltip');
       const legendEl = document.getElementById('trend-legend');
-      const W = 840, H = 205, padL = 56, padR = 38, padT = 16, padB = 26;
+      const W = Math.max(315,Math.min(960,host.clientWidth || 840)), H = W < 430 ? 176 : 212, padL = 56, padR = 38, padT = 16, padB = 26;
       const plotW = W - padL - padR, plotH = H - padT - padB;
       const n = Math.max(series.length, 1);
       const stepX = plotW / n;
-      const barW = Math.max(10, Math.min(24, stepX * 0.48));
+      const barW = Math.max(2, Math.min(24, stepX * 0.48));
 
       if (trendMode === 'rate') {
         const activeDays = series.filter((p) => p.reductionPct !== null);
@@ -255,7 +255,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
           } else {
             svg += '<rect x="' + (cx - barW / 2) + '" y="' + (padT + plotH - 4) + '" width="' + barW + '" height="4" rx="2" fill="' + P.emptyBar + '"/>';
           }
-          const showLabel = n <= 15 ? (idx % 2 === 0 || idx === n - 1) : (idx % 5 === 0 || idx === n - 1);
+          const showLabel = idx === n - 1 || (idx % Math.max(2,Math.ceil(47 / stepX)) === 0 && (n - 1 - idx)*stepX > 40);
           if (showLabel) {
             svg += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10.5" fill="' + (idx === n - 1 ? P.tickActive : P.tick) + '" font-family="ui-monospace,monospace">' + p.label + '</text>';
           }
@@ -321,7 +321,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         if (p.calls > 0) {
           pts.push({ x: cx, y: yForKB(p.savedBytes / 1024) });
         }
-        const showLabel = n <= 15 ? (idx % 2 === 0 || idx === n - 1) : (idx % 5 === 0 || idx === n - 1);
+        const showLabel = idx === n - 1 || (idx % Math.max(2,Math.ceil(47 / stepX)) === 0 && (n - 1 - idx)*stepX > 40);
         if (showLabel) {
           svg += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10.5" fill="' + (idx === n - 1 ? P.tickActive : P.tick) + '" font-family="ui-monospace,monospace">' + p.label + '</text>';
         }
@@ -356,13 +356,13 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       const isZh = lang === 'zh-CN';
       document.getElementById('funnel-title').textContent = L.funnelTitle;
       document.getElementById('funnel-sub').textContent = L.funnelSub;
-      document.getElementById('funnel-badge-noise').textContent = L.funnelBadgeNoise(s.payloadReductionPct.toFixed(1));
       document.getElementById('funnel-badge-turns').textContent = L.funnelBadgeTurns(s.turnsReductionPct);
-      document.getElementById('funnel-left-title').textContent = L.funnelLeftTitle;
-      document.getElementById('funnel-right-title').textContent = L.funnelRightTitle;
+      document.getElementById('funnel-badge-noise').textContent = L.funnelBadgeNoise(s.payloadReductionPct.toFixed(1));
+
+      const host = document.getElementById('flow-pipeline-host');
+      if (!host) return;
 
       const decisionOn = !latestEnv || latestEnv.decisionEnabled !== false;
-      const MAX_BAR = 84;
       const hasData = (s.totalCalls || 0) > 0;
       const rawTokRaw = Math.round((s.totalRawSnapshotBytes || 0) / 4);
       const rawTokDenom = Math.max(1, rawTokRaw);
@@ -376,195 +376,230 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       const pctDistill = hasData ? Math.min(100, (distillTok / rawTokDenom) * 100) : 0;
       const pctRet = hasData ? Math.min(100, (retTok / rawTokDenom) * 100) : 0;
       const filteredPct = hasData ? Math.max(0, 100 - pctDistill).toFixed(1) : '0.0';
-      const stage2CutPct = (distillTok > retTok && distillTok > 0)
-        ? ((1 - retTok / distillTok) * 100).toFixed(1)
-        : null;
+      const avgRet = s.avgReturnedTokens ?? Math.round((s.totalReturnedBytes || 0) / 4 / Math.max(1, s.totalCalls || 1));
 
-      const renderBarLine = (barClass, widthPct, minW, innerHtml, outerHtml) =>
-        '<div class="funnel-row">' +
-          '<div class="funnel-bar-line">' +
-            '<div class="funnel-bar-track">' +
-              '<div class="funnel-bar ' + barClass + '" style="width:' + widthPct.toFixed(1) + '%;min-width:' + minW + 'px;">' + innerHtml + '</div>' +
-              '<div class="funnel-inline-meta">' + outerHtml + '</div>' +
+      const baseTurns = s.baselineTurns || 0;
+      const actualTurns = s.multiStepCalls || 0;
+      const hasMultiData = baseTurns > 0;
+      const baseTurnsDenom = Math.max(1, baseTurns);
+      const pctBatched = hasMultiData ? Math.min(100, (actualTurns / baseTurnsDenom) * 100) : 0;
+      const unitTurn = isZh ? ' 轮' : ' turns';
+
+      const stage3Calls = decisionOn
+        ? Math.min(actualTurns, s.multiStepAiCalls || 0)
+        : Math.min(actualTurns, s.multiStepAgentHandoffCalls || 0);
+      const detCalls = decisionOn
+        ? (s.multiStepDeterministicCalls ?? Math.max(0, actualTurns - stage3Calls))
+        : Math.max(0, actualTurns - stage3Calls);
+      const detCallPct = actualTurns > 0 ? ((detCalls / actualTurns) * 100) : 0;
+      const stage3Pct = actualTurns > 0 ? ((stage3Calls / actualTurns) * 100) : 0;
+      const multiDecisionTok = s.multiStepDecisionInputTokens ?? s.totalDecisionInputTokens;
+      const stage3Sub = decisionOn
+        ? (multiDecisionTok > 0 ? ('<span class="flow-route-sub">' + fmtK(multiDecisionTok) + ' tokens</span>') : '')
+        : (stage3Calls === 0 ? ('<span class="flow-route-sub">' + L.funnelHandoffZeroNote + '</span>') : '');
+
+      const arrowSvg =
+        '<div class="flow-arrow" aria-hidden="true"><i></i>' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<line x1="4" y1="12" x2="19" y2="12"/>' +
+            '<polyline points="13 6 19 12 13 18"/>' +
+          '</svg>' +
+        '</div>';
+
+      const stage1Html =
+        '<div class="flow-stage">' +
+          '<div>' +
+            '<div class="flow-step-head"><span class="flow-step-num">01</span><span class="flow-step-title">' + esc(L.flowStep1Title) + '</span><svg class="ab-route" viewBox="0 0 92 28" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"><circle cx="3" cy="4" r="1.6"/><circle cx="3" cy="10" r="1.6"/><circle cx="3" cy="18" r="1.6"/><circle cx="3" cy="24" r="1.6"/><path d="M3 4 C38 4 34 14 63 14 H88 M3 10 C38 10 34 14 63 14 H88 M3 18 C38 18 34 14 63 14 H88 M3 24 C38 24 34 14 63 14 H88" opacity=".34"/><path class="ab-line" d="M3 4 C38 4 34 14 63 14 H88 M3 10 C38 10 34 14 63 14 H88 M3 18 C38 18 34 14 63 14 H88 M3 24 C38 24 34 14 63 14 H88"/><circle cx="88" cy="14" r="2.8" fill="currentColor"/></svg></div>' +
+            '<p class="flow-step-desc">' + esc(L.flowStep1Desc) + '</p>' +
+          '</div>' +
+          '<div class="flow-body">' +
+            '<div class="flow-bar-group">' +
+              '<div class="flow-bar-meta"><span class="flow-bar-lbl">' + esc(L.flowBaseTurnsLbl) + '</span><span class="flow-bar-val num">' + baseTurns + unitTurn + '</span></div>' +
+              '<div class="flow-bar-track"><div class="flow-bar-fill is-base" style="width:' + (hasMultiData ? '100' : '0') + '%"></div></div>' +
+            '</div>' +
+            '<div class="flow-bar-group">' +
+              '<div class="flow-bar-meta"><span class="flow-bar-lbl">' + esc(L.flowBatchedTurnsLbl) + '</span><span class="flow-bar-val num">' + actualTurns + unitTurn + ' <span class="badge badge-green" style="padding:1px 6px;font-size:10.5px;">' + pctBatched.toFixed(1) + '%</span></span></div>' +
+              '<div class="flow-bar-track"><div class="flow-bar-fill is-green" style="width:' + (hasMultiData ? Math.max(4, pctBatched).toFixed(1) : '0') + '%"></div></div>' +
             '</div>' +
           '</div>' +
+          '<div class="flow-callout num"><span>' + L.flowStep1Callout(s.savedMainModelTurns || 0, s.turnsReductionPct || 0) + '</span></div>' +
         '</div>';
 
-      const isDark = theme === 'dark';
-      const renderTaperedArrow = (gradId, colorHex, noteHtml) =>
-        '<div class="funnel-step-arrow">' +
-          '<svg class="funnel-arrow-svg" width="48" height="26" viewBox="0 0 48 26" aria-hidden="true">' +
-            '<defs>' +
-              '<linearGradient id="' + gradId + '" x1="0" y1="0" x2="0" y2="1">' +
-                '<stop offset="0%" stop-color="' + colorHex + '" stop-opacity="0.04"/>' +
-                '<stop offset="42%" stop-color="' + colorHex + '" stop-opacity="0.26"/>' +
-                '<stop offset="76%" stop-color="' + colorHex + '" stop-opacity="0.70"/>' +
-                '<stop offset="100%" stop-color="' + colorHex + '" stop-opacity="0.98"/>' +
-              '</linearGradient>' +
-            '</defs>' +
-            '<path d="M 2 1 C 10 8, 17 11, 18 16 L 13.5 16 L 24 25 L 34.5 16 L 30 16 C 31 11, 38 8, 46 1 Z" fill="url(#' + gradId + ')"/>' +
-          '</svg>' +
-          '<span class="funnel-arrow-note num">' + noteHtml + '</span>' +
+      const stage2Html =
+        '<div class="flow-stage">' +
+          '<div>' +
+            '<div class="flow-step-head"><span class="flow-step-num">02</span><span class="flow-step-title">' + esc(L.flowStep2Title) + '</span><svg class="ab-route" viewBox="0 0 92 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><g class="ab-fast"><path class="branch" opacity=".72" d="M4 14H31C56 14 47 4 72 4H87"/><path class="ab-line" d="M4 14H31C56 14 47 4 72 4H87"/><circle cx="87" cy="4" r="2.7" fill="currentColor"/></g><g class="ab-ai"><path class="branch" opacity=".72" d="M4 14H31C56 14 47 24 72 24H87"/><path class="ab-line" d="M4 14H31C56 14 47 24 72 24H87"/><circle cx="87" cy="24" r="2.7" fill="currentColor"/></g><path d="M4 14H31" stroke="var(--text-3)" stroke-width="2.2"/><circle cx="4" cy="14" r="2.7" fill="var(--text-3)" stroke="var(--text-3)"/></svg></div>' +
+            '<p class="flow-step-desc">' + esc(L.flowStep2Desc) + '</p>' +
+          '</div>' +
+          '<div class="flow-body">' +
+            '<div class="flow-bar-group">' +
+              '<div class="flow-bar-meta"><span class="flow-bar-lbl">' + esc(decisionOn ? L.funnelDistillLbl : L.funnelDistillLblTwoLayer) + '</span><span class="flow-bar-val num">' + esc(L.flowDistillFlow(fmtUnifiedTok(rawTokRaw), fmtUnifiedTok(distillTok))) + '</span></div>' +
+              '<div class="flow-bar-track"><div class="flow-bar-fill is-green" style="width:' + (hasData ? Math.max(3, pctDistill).toFixed(1) : '0') + '%"></div></div>' +
+            '</div>' +
+            '<div class="flow-divider"></div>' +
+            '<details class="ab-routes"><summary><span class="ab-route-key">'+(isZh?'分流明细':'Routing details')+'</span><span class="flow-bar-track is-split">' +
+              '<span class="flow-bar-fill is-green" style="width:' + detCallPct.toFixed(1) + '%"></span>' +
+              '<span class="flow-bar-fill ' + (decisionOn ? 'is-ai' : 'is-warn') + '" style="width:' + stage3Pct.toFixed(1) + '%"></span>' +
+            '</span></summary>' +
+            '<div class="flow-route-list">' +
+              '<div class="flow-route-item">' +
+                '<span class="flow-route-k"><span class="flow-route-dot" style="background:var(--emerald);"></span>' + esc(L.flowDetRouteLbl) + '</span>' +
+                '<span class="flow-route-v num">' + detCalls + unitTurn + '<span class="flow-route-sub">' + detCallPct.toFixed(1) + '%</span></span>' +
+              '</div>' +
+              '<div class="flow-route-item">' +
+                '<span class="flow-route-k"><span class="flow-route-dot" style="background:' + (decisionOn ? 'var(--indigo)' : 'var(--amber)') + ';"></span>' + esc(decisionOn ? L.funnelDecLbl : L.funnelDecLblTwoLayer) + '</span>' +
+                '<span class="flow-route-v num">' + stage3Calls + unitTurn + stage3Sub + '</span>' +
+              '</div>' +
+            '</div></details>' +
+          '</div>' +
+          '<div class="flow-callout num"><span>' + L.flowStep2Callout(filteredPct) + '</span></div>' +
         '</div>';
 
-      const colG1 = isDark ? '#10b981' : '#059669';
-      const colG2 = isDark ? '#46d6a0' : '#34d399';
-      const colA1 = isDark ? '#d97706' : '#d97706';
-      const colA2 = isDark ? '#e4c78f' : '#f59e0b';
-
-      document.getElementById('funnel-left-host').innerHTML =
-        '<div class="funnel-bars">' +
-          renderBarLine(
-            'g-deep has-inner align-right',
-            hasData ? MAX_BAR : 24,
-            160,
-            '<span class="funnel-in-lbl">' + L.funnelRawLbl + '</span><span class="funnel-in-val num">' + fmtUnifiedTok(rawTokRaw) + ' tokens</span>',
-            '<span class="funnel-pct num">' + (hasData ? '100%' : '0%') + '</span>'
-          ) +
-          renderTaperedArrow('fgrad-l1', colG1, L.funnelArrowDistill(filteredPct)) +
-          renderBarLine(
-            'g-mid',
-            Math.max(1.5, (pctDistill / 100) * MAX_BAR),
-            10,
-            '',
-            '<span class="funnel-lbl">' + (decisionOn ? L.funnelDistillLbl : L.funnelDistillLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(distillTok) + ' tokens</span><span class="funnel-pct num good">' + pctDistill.toFixed(1) + '%</span>' +
-              (decisionOn && (s.totalDecisionInputTokens || 0) > 0 ? ('<span class="funnel-sub-note num">' + L.funnelDecisionSlice(fmtUnifiedTok(s.totalDecisionInputTokens)) + '</span>') : '')
-          ) +
-          renderTaperedArrow('fgrad-l2', colG2, decisionOn ? L.funnelArrowReturn(stage2CutPct) : L.funnelArrowReturnTwoLayer(stage2CutPct)) +
-          renderBarLine(
-            'g-light',
-            Math.min(Math.max(1.5, (pctDistill / 100) * MAX_BAR), Math.max(1.2, (pctRet / 100) * MAX_BAR)),
-            8,
-            '',
-            '<span class="funnel-lbl">' + (decisionOn ? L.funnelFinalLbl : L.funnelFinalLblTwoLayer) + '</span><span class="funnel-val num">' + fmtUnifiedTok(retTok) + ' tokens</span><span class="funnel-pct num good">' + pctRet.toFixed(1) + '%</span>'
-          ) +
+      const stage3Html =
+        '<div class="flow-stage is-final">' +
+          '<div>' +
+            '<div class="flow-step-head"><span class="flow-step-num">03</span><span class="flow-step-title">' + esc(L.flowStep3Title) + '</span><svg class="ab-route" viewBox="0 0 92 28" aria-hidden="true" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"><circle cx="3" cy="14" r="1.6"/><path d="M3 14 C38 14 34 14 63 14 H68" opacity=".34"/><path class="ab-line" d="M3 14 C38 14 34 14 63 14 H68"/><rect x="68" y="5" width="21" height="18" rx="4"/><path d="m74 14 3 3 6-6"/></svg></div>' +
+            '<p class="flow-step-desc">' + esc(L.flowStep3Desc) + '</p>' +
+          '</div>' +
+          '<div class="flow-body">' +
+            '<div class="flow-final-hero">' +
+              '<div class="flow-final-num num">' + fmtUnifiedTok(retTok) + '<span class="flow-final-unit">tokens</span></div>' +
+              '<span class="badge badge-green num">' + esc(L.flowFinalPctBadge(pctRet.toFixed(1))) + '</span>' +
+            '</div>' +
+            '<div class="flow-bar-group">' +
+              '<div class="flow-bar-meta"><span class="flow-bar-lbl">' + esc(L.flowRawCompareLbl) + '</span><span class="flow-bar-val num">' + fmtUnifiedTok(rawTokRaw) + '</span></div>' +
+              '<div class="flow-bar-track"><div class="flow-bar-fill is-base" style="width:' + (hasData ? '100' : '0') + '%"></div></div>' +
+            '</div>' +
+            '<div class="flow-bar-group">' +
+              '<div class="flow-bar-meta"><span class="flow-bar-lbl">' + esc(L.flowFinalCompareLbl) + '</span><span class="flow-bar-val num">' + fmtUnifiedTok(retTok) + '</span></div>' +
+              '<div class="flow-bar-track"><div class="flow-bar-fill is-green" style="width:' + (hasData ? Math.max(2, pctRet).toFixed(1) : '0') + '%"></div></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flow-callout num"><span>' + L.flowStep3Callout(s.payloadReductionPct.toFixed(1), fmtGroupedInt(avgRet)) + '</span></div>' +
         '</div>';
 
-      const baseCallsRaw = s.baselineTurns || 0;
-      const hasMultiData = baseCallsRaw > 0;
-      const baseCallsDenom = Math.max(1, baseCallsRaw);
-      const actualCalls = s.multiStepCalls || 0;
-      const stage3Calls = decisionOn
-        ? Math.min(actualCalls, s.multiStepAiCalls || 0)
-        : Math.min(actualCalls, s.multiStepAgentHandoffCalls || 0);
-      const detCalls = decisionOn
-        ? (s.multiStepDeterministicCalls ?? Math.max(0, actualCalls - stage3Calls))
-        : Math.max(0, actualCalls - stage3Calls);
-      const detCallPct = actualCalls > 0 ? Number(((detCalls / actualCalls) * 100).toFixed(1)) : 0;
-      const multiDecisionTok = s.multiStepDecisionInputTokens ?? s.totalDecisionInputTokens;
-      const pctCalls = hasMultiData ? Math.min(100, (actualCalls / baseCallsDenom) * 100) : 0;
-      const pctStage3 = hasMultiData ? Math.min(100, (stage3Calls / baseCallsDenom) * 100) : 0;
-      const unitCall = isZh ? ' 次' : ' calls';
-      const barWCalls = Math.max(12, (pctCalls / 100) * MAX_BAR);
-      const barWStage3 = Math.min(barWCalls, Math.max(10, (pctStage3 / 100) * MAX_BAR));
-      const row2FitLabelInside = barWCalls >= 30;
-      const stage3Note = decisionOn
-        ? ('<span class="funnel-sub-note num">' + fmtK(multiDecisionTok) + ' tok</span>')
-        : (stage3Calls === 0 ? ('<span class="funnel-sub-note">' + L.funnelHandoffZeroNote + '</span>') : '');
-
-      document.getElementById('funnel-right-host').innerHTML =
-        '<div class="funnel-bars">' +
-          renderBarLine(
-            'g-deep has-inner align-between',
-            hasMultiData ? MAX_BAR : 24,
-            180,
-            '<span class="funnel-in-val num">' + baseCallsRaw + unitCall + '</span><span class="funnel-in-lbl">' + L.turnsCompareBase + '</span>',
-            '<span class="funnel-pct num">' + (hasMultiData ? '100%' : '0%') + '</span>'
-          ) +
-          renderTaperedArrow('fgrad-r1', colG1, L.funnelArrowBatch(s.savedMainModelTurns)) +
-          renderBarLine(
-            row2FitLabelInside ? 'g-mid has-inner align-between' : 'g-mid has-inner align-left',
-            barWCalls,
-            row2FitLabelInside ? 140 : 62,
-            row2FitLabelInside
-              ? ('<span class="funnel-in-val num">' + actualCalls + unitCall + '</span><span class="funnel-in-lbl">' + L.funnelCallsLbl + '</span>')
-              : ('<span class="funnel-in-val num">' + actualCalls + unitCall + '</span>'),
-            (row2FitLabelInside ? '' : ('<span class="funnel-lbl">' + L.funnelCallsLbl + '</span>')) +
-              '<span class="funnel-pct num good">' + pctCalls.toFixed(1) + '%</span>'
-          ) +
-          renderTaperedArrow('fgrad-r2', colG2, L.funnelArrowDet(detCalls, detCallPct.toFixed(1))) +
-          renderBarLine(
-            'g-light has-inner align-left',
-            barWStage3,
-            56,
-            '<span class="funnel-in-val num">' + stage3Calls + unitCall + '</span>',
-            '<span class="funnel-lbl">' + (decisionOn ? L.funnelDecLbl : L.funnelDecLblTwoLayer) + '</span><span class="funnel-pct num good">' + pctStage3.toFixed(1) + '%</span>' + stage3Note
-          ) +
-        '</div>';
+      
+      const shown=host.querySelector('.ab-routes')?.open;
+      const focused=host.querySelector('.ab-routes summary')===document.activeElement;
+      host.classList.toggle('ab-two-layer',!decisionOn);
+      host.innerHTML = stage1Html + arrowSvg + stage2Html + arrowSvg + stage3Html;
+      if(shown)host.querySelector('.ab-routes').open=true;
+      if(focused)host.querySelector('.ab-routes summary').focus({preventScroll:true});
     }
 
-    function renderDistillDistributionChart() {
+    function renderDistillDistributionChart(s) {
       const L = t();
-      const items = latestRecentDistill || [];
+      const P = getChartPalette();
+      const series = (latestSeries || []).slice(-15);
       const host = document.getElementById('distill-svg-host');
       const tooltip = document.getElementById('distill-tooltip');
-      const pill = document.getElementById('distill-chart-pill');
+      const legendEl = document.getElementById('distill-legend');
+      const avgPill = document.getElementById('val-distill-avg-pill');
 
       document.getElementById('distill-chart-title').textContent = L.distillChartTitle;
-      document.getElementById('distill-chart-sub').textContent = L.distillChartSub(items.length);
+      document.getElementById('distill-chart-sub').textContent = L.distillChartSub;
+      if (legendEl) {
+        legendEl.innerHTML =
+          '<span class="legend-item"><span class="legend-bar" style="background:' + P.ringStroke + ';"></span>' + L.legendDecisionTok + '</span>' +
+          '<span class="legend-item"><span class="legend-dot" style="background:' + P.callBar + ';"></span>' + L.legendDecisionCalls + '</span>';
+      }
 
-      if (items.length === 0) {
-        pill.className = 'badge badge-green';
-        pill.textContent = L.splitBadge;
-        host.innerHTML = '<div style="padding:54px 12px;text-align:center;color:var(--muted);font-size:12.5px;">' + L.distillNoCalls + '</div>';
+      if (avgPill && s) {
+        const avgVal = Math.round(Number(s.avgDistillTokens) || 0);
+        const totalDecCalls = Math.max(0, Number(s.totalDecisionCalls) || 0);
+        if (totalDecCalls > 0) {
+          avgPill.className = 'badge badge-green num';
+          avgPill.textContent = L.distillAvgPill(fmtGroupedInt(avgVal), fmtGroupedInt(totalDecCalls));
+          avgPill.classList.remove('hidden');
+        } else {
+          avgPill.classList.add('hidden');
+        }
+      }
+
+      const hasAny = series.some((p) => (p.decisionCalls || 0) > 0 || (p.decisionInputTokens || 0) > 0);
+      if (!hasAny) {
+        host.innerHTML = '<div style="padding:62px 12px;text-align:center;color:var(--muted);font-size:12.5px;">' + L.distillNoCalls + '</div>';
         return;
       }
 
-      const okCount = items.filter((d) => d.tokensPerCall <= 3500).length;
-      pill.className = 'badge ' + (okCount === items.length ? 'badge-green' : 'badge-amber');
-      pill.textContent = L.distillChartPill(okCount, items.length);
-
-      const W = 560, H = 185, padL = 44, padR = 38, padT = 16, padB = 24;
+      const W = Math.max(315,Math.min(740,host.clientWidth || 560)), H = W < 430 ? 176 : 204, padL = 46, padR = 36, padT = 16, padB = 26;
       const plotW = W - padL - padR, plotH = H - padT - padB;
-      const maxVal = Math.max(4200, ...items.map((d) => d.tokensPerCall));
-      const yMax = Math.ceil(maxVal / 1000) * 1000;
-      const yFor = (v) => padT + plotH - (Math.max(0, Math.min(yMax, v)) / yMax) * plotH;
+      const n = Math.max(series.length, 1);
+      const stepX = plotW / n;
+      const barW = Math.max(2, Math.min(20, stepX * 0.54));
 
-      const P = getChartPalette();
+      const rawMaxTok = Math.max(1000, ...series.map((p) => p.decisionInputTokens || 0));
+      const tokStep = rawMaxTok >= 50000 ? 10000 : (rawMaxTok >= 10000 ? 5000 : 1000);
+      const yMaxTok = Math.ceil(rawMaxTok / tokStep) * tokStep;
+      const rawMaxCalls = Math.max(4, ...series.map((p) => p.decisionCalls || 0));
+      const callStep = rawMaxCalls >= 50 ? 10 : (rawMaxCalls >= 16 ? 4 : 2);
+      const yMaxCalls = Math.ceil(rawMaxCalls / callStep) * callStep;
+
+      const yForTok = (v) => padT + plotH - (Math.max(0, Math.min(yMaxTok, v)) / yMaxTok) * plotH;
+      const yForCalls = (c) => padT + plotH - (Math.max(0, Math.min(yMaxCalls, c)) / yMaxCalls) * plotH;
+      const fmtTokAxis = (v) => {
+        if (v <= 0) return '0';
+        if (v >= 1000000) return (v / 1000000).toFixed(1) + 'M';
+        if (v >= 1000) return (v / 1000).toFixed(v % 1000 === 0 ? 0 : 1) + 'k';
+        return String(v);
+      };
+
       let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="display:block;">';
-      [0, Math.round(yMax / 2), yMax].forEach((tv) => {
-        const y = yFor(tv);
+      [0, 0.5, 1].forEach((ratio) => {
+        const tv = yMaxTok * ratio;
+        const cv = Math.round(yMaxCalls * ratio);
+        const y = padT + plotH - ratio * plotH;
         svg += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="' + P.grid + '" stroke-width="1"/>';
-        svg += '<text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end" font-size="10.5" fill="' + P.tick + '" font-family="ui-monospace,monospace">' + (tv === 0 ? '0' : (tv / 1000).toFixed(1) + 'k') + '</text>';
+        svg += '<text x="' + (padL - 7) + '" y="' + (y + 4) + '" text-anchor="end" font-size="10" fill="' + P.tick + '" font-family="ui-monospace,monospace">' + fmtTokAxis(tv) + '</text>';
+        svg += '<text x="' + (W - padR + 7) + '" y="' + (y + 4) + '" text-anchor="start" font-size="10" fill="' + P.callBar + '" font-family="ui-monospace,monospace">' + cv + '</text>';
       });
 
-      const yGuard = yFor(3500);
-      svg += '<line x1="' + padL + '" y1="' + yGuard + '" x2="' + (W - padR) + '" y2="' + yGuard + '" stroke="' + P.guard + '" stroke-width="1.3" stroke-dasharray="5 4"/>';
-      svg += '<text x="' + (W - padR + 4) + '" y="' + (yGuard + 4) + '" font-size="10" font-weight="600" fill="' + P.guard + '" font-family="ui-monospace,monospace">3.5k</text>';
-
-      const slotW = plotW / items.length;
-      const barW = Math.max(8, Math.min(24, slotW * 0.62));
-      items.forEach((d, idx) => {
-        const cx = padL + slotW * idx + slotW / 2;
-        const y = yFor(d.tokensPerCall);
-        const h = Math.max(4, padT + plotH - y);
-        const color = d.tokensPerCall <= 3500 ? '#10b981' : '#f59e0b';
-        svg += '<rect class="hover-col" data-idx="' + idx + '" x="' + (cx - barW / 2) + '" y="' + y + '" width="' + barW + '" height="' + h + '" rx="3.5" fill="' + color + '" opacity="0.88" style="cursor:pointer"/>';
-        if (items.length <= 12 || idx === 0 || idx === items.length - 1 || idx % 4 === 0) {
-          svg += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="#94a3b8" font-family="ui-monospace,monospace">#' + d.index + '</text>';
+      const linePts = [];
+      series.forEach((p, idx) => {
+        const cx = padL + stepX * idx + stepX / 2;
+        const tok = p.decisionInputTokens || 0;
+        const calls = p.decisionCalls || 0;
+        if (tok > 0) {
+          const y = yForTok(tok);
+          const h = Math.max(4, padT + plotH - y);
+          svg += '<rect x="' + (cx - barW / 2) + '" y="' + y + '" width="' + barW + '" height="' + h + '" rx="3.5" fill="' + P.ringStroke + '" opacity="0.82"/>';
+        } else {
+          svg += '<rect x="' + (cx - barW / 2) + '" y="' + (padT + plotH - 3) + '" width="' + barW + '" height="3" rx="1.5" fill="' + P.emptyBar + '"/>';
         }
+        linePts.push({ x: cx, y: yForCalls(calls), active: calls > 0 });
+        if (idx === n - 1 || (idx % Math.max(2,Math.ceil(47 / stepX)) === 0 && (n - 1 - idx)*stepX > 40)) {
+          svg += '<text x="' + cx + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="' + (idx === n - 1 ? P.tickActive : P.tick) + '" font-family="ui-monospace,monospace">' + p.label + '</text>';
+        }
+      });
+
+      if (linePts.length > 1) {
+        const d = linePts.map((pt, i) => (i === 0 ? 'M' : 'L') + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1)).join(' ');
+        svg += '<path d="' + d + '" fill="none" stroke="' + P.callBar + '" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>';
+      }
+      linePts.forEach((pt) => {
+        if (pt.active) {
+          svg += '<circle cx="' + pt.x.toFixed(1) + '" cy="' + pt.y.toFixed(1) + '" r="3.4" fill="' + P.dotFill + '" stroke="' + P.callBar + '" stroke-width="2"/>';
+        }
+      });
+      series.forEach((_, idx) => {
+        svg += '<rect class="hover-col" data-idx="' + idx + '" x="' + (padL + stepX * idx) + '" y="' + padT + '" width="' + stepX + '" height="' + plotH + '" fill="transparent" style="cursor:pointer"/>';
       });
       svg += '</svg>';
       host.innerHTML = svg;
 
-      attachChartHover(host, tooltip, items.length, (idx) => {
-        const d = items[idx];
-        if (!d) return '';
-        return '<div style="font-weight:600;margin-bottom:2px;">#' + d.index + ' · ' + esc(d.tool) + '</div>' +
-          '<div>Tokens: <b>' + d.tokensPerCall.toLocaleString() + '</b></div>' +
-          '<div>Model: <b>' + esc(d.provider) + '/' + esc(d.model) + '</b></div>';
+      attachChartHover(host, tooltip, series.length, (idx) => {
+        const p = series[idx];
+        if (!p) return '';
+        const tok = p.decisionInputTokens || 0;
+        const calls = p.decisionCalls || 0;
+        return '<div style="font-weight:600;margin-bottom:2px;">' + p.date + '</div>' +
+          '<div>' + L.legendDecisionTok + ': <b>' + fmtGroupedInt(tok) + '</b></div>' +
+          '<div>' + L.legendDecisionCalls + ': <b>' + calls + '</b>' + (calls > 0 ? (' · ' + fmtGroupedInt(p.avgDistillTokens) + (lang === 'zh-CN' ? ' tokens/次' : ' tokens/call')) : '') + '</div>';
       });
     }
 
     function renderTurnsAndStatusCard(s) {
       const L = t();
-      const multiCalls = (s.multiStepCalls ?? s.totalCalls) || 0;
-      document.getElementById('val-compare-base').textContent = s.baselineTurns + ' ' + L.turnsCompareUnit;
-      document.getElementById('val-compare-sb').textContent = multiCalls + ' ' + L.turnsCompareUnit;
-      document.getElementById('turns-compare-badge').textContent = '-' + s.turnsReductionPct + '%';
-      const ratio = s.baselineTurns > 0 ? Math.max(8, Math.round((multiCalls / s.baselineTurns) * 100)) : 100;
-      document.getElementById('bar-compare-sb').style.width = ratio + '%';
-
       const b = s.statusBuckets || { completed: s.totalCalls, earlyStop: 0, verificationFailed: 0, otherError: 0 };
       const total = Math.max(1, s.totalCalls);
       document.getElementById('lbl-status-total').textContent = s.totalCalls + ' calls';
@@ -574,14 +609,29 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         { key: 'verifyFail', label: L.statusVerifyFail, count: b.verificationFailed, color: '#f59e0b' },
         { key: 'other', label: L.statusOther, count: b.otherError, color: '#94a3b8' },
       ];
-      document.getElementById('status-stack-bar').innerHTML = segs
-        .filter((x) => x.count > 0)
-        .map((x) => '<div class="status-seg" style="width:' + ((x.count / total) * 100).toFixed(1) + '%;background:' + x.color + ';"></div>')
-        .join('');
-      document.getElementById('status-legend').innerHTML = segs
-        .filter((x) => x.count > 0 || x.key === 'completed' || x.key === 'earlyStop')
-        .map((x) => '<span class="legend-item"><span class="legend-dot" style="background:' + x.color + ';"></span>' + x.label + ': <b class="num">' + x.count + '</b></span>')
-        .join('');
+      const barsHost = document.getElementById('status-bars-host');
+      if (barsHost) {
+        barsHost.innerHTML = segs.map((x) => {
+          const pct = (x.count / total) * 100;
+          const barW = x.count > 0 ? Math.max(2, pct) : 0;
+          return '<div class="outcome-row">' +
+            '<div class="outcome-meta">' +
+              '<span class="outcome-lbl"><span class="legend-dot" style="background:' + x.color + ';"></span>' + esc(x.label) + '</span>' +
+              '<span class="outcome-val"><span class="outcome-count">' + x.count + '</span><span class="outcome-pct">' + pct.toFixed(1) + '%</span></span>' +
+            '</div>' +
+            '<div class="outcome-track"><div class="outcome-fill" style="width:' + barW.toFixed(1) + '%;background:' + x.color + ';"></div></div>' +
+          '</div>';
+        }).join('');
+      }
+
+      const footerEl = document.getElementById('lbl-status-footer');
+      if (footerEl) footerEl.textContent = L.statusFooter(s.avgLatencyMs, s.successRatePct);
+      const receiptPill = document.getElementById('val-receipt-pill');
+      if (receiptPill) {
+        const avgRet = s.avgReturnedTokens ?? Math.round((s.totalReturnedBytes || 0) / 4 / Math.max(1, s.totalCalls || 1));
+        receiptPill.className = 'badge num ' + (avgRet <= 1500 ? 'badge-green' : 'badge-amber');
+        receiptPill.textContent = L.receiptPill(fmtGroupedInt(avgRet));
+      }
     }
 
     function renderDashboard(animateNumbers = false) {
@@ -673,6 +723,7 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       document.getElementById('dashboard-empty').classList.add('hidden');
       document.getElementById('dashboard-content').classList.remove('hidden');
 
+      // Hero Left 1/4: Total Saved Tokens Odometer + Cost Anchor
       renderHeroTokensOdometer(s.estimatedSavedMainTokens, animateNumbers);
       const costAnchorEl = document.getElementById('hero-cost-anchor');
       if (costAnchorEl) {
@@ -686,144 +737,67 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         }
       }
 
+      // Pillar 1: Local DOM Distillation (consistent 1-decimal precision on both headline and ring)
+      animateKpiValue('payload-pct', s.payloadReductionPct, 2600, (v) => {
+        const pctStr = v.toFixed(1) + '%';
+        document.getElementById('val-reduction-pct').textContent = pctStr;
+        document.getElementById('ring-payload').innerHTML = renderRingSvg(v, 62, 6, pctStr, '');
+      }, animateNumbers);
+      animateKpiValue('saved-bytes', s.totalSavedBytes, 2600, (v) => {
+        document.getElementById('sub-saved-bytes').textContent = L.kpiSavedBytes(fmtBytes(Math.round(v)));
+      }, animateNumbers);
+      document.getElementById('sub-kpi-payload').textContent = L.kpiPayloadSub(fmtBytes(s.totalRawSnapshotBytes), fmtBytes(s.totalReturnedBytes));
+
+      // Pillar 2: Multi-Step Round Compression
       animateKpiValue('saved-turns', s.savedMainModelTurns, 2600, (v) => {
         document.getElementById('val-saved-turns').textContent = Math.round(v) + (L.kpiTurnsUnit ? ' ' + L.kpiTurnsUnit : '');
       }, animateNumbers);
       animateKpiValue('turns-pct', s.turnsReductionPct, 2600, (v) => {
         document.getElementById('val-turns-pct').textContent = '-' + Math.round(v) + '%';
       }, animateNumbers);
-      document.getElementById('sub-kpi-turns').textContent = L.kpiTurnsSub(s.totalSteps, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns);
+      document.getElementById('sub-kpi-turns').textContent = L.kpiTurnsSub(s.savedMainModelTurns || 0, (s.multiStepCalls ?? s.totalCalls) || 0, s.baselineTurns || 0);
       document.getElementById('spark-turns').innerHTML =
-        '<svg viewBox="0 0 220 26" width="100%" height="26"><path d="M2 22 L44 19 L88 18 L132 13 L176 9 L218 4" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round"/><circle cx="218" cy="4" r="3" fill="#10b981"/></svg>';
+        '<svg viewBox="0 0 92 36" preserveAspectRatio="none" width="100%" height="36" aria-hidden="true"><path d="M2 10H90" opacity=".33" stroke-width="5" stroke-linecap="round"/><path d="M2 25H' + (2 + 88 * Math.max(0,1-Number(s.turnsReductionPct || 0)/100)) + '" stroke-width="5" stroke-linecap="round"/></svg>';
 
-      // Adaptive 2-layer vs 3-layer layout (Option A)
-      document.getElementById('card-kpi-calls').classList.toggle('hidden', !decisionOn);
-      document.getElementById('card-kpi-payload-top').classList.toggle('hidden', decisionOn);
-      document.getElementById('card-payload-side').classList.toggle('hidden', !decisionOn);
-      document.getElementById('row-trend-payload').classList.toggle('full-width', !decisionOn);
+      // Pillar 3: Deterministic Fast-Path (0-AI) + transparent Decision Model disclosure
+      const detRate = Number(s.deterministicRatePct) || 0;
+      animateKpiValue('det-rate', detRate, 2600, (v) => {
+        document.getElementById('val-det-rate').textContent = v.toFixed(1) + '%';
+      }, animateNumbers);
+      document.getElementById('val-det-steps-badge').textContent = L.kpiFastpathSteps(s.deterministicSteps || 0, s.totalSteps || 0);
+      const barDetEl = document.getElementById('bar-det-pct');
+      const barAiEl = document.getElementById('bar-ai-pct');
+      if (barDetEl) barDetEl.style.width = Math.max(0, Math.min(100, detRate)).toFixed(1) + '%';
+      if (barAiEl) barAiEl.style.width = Math.max(0, Math.min(100, 100 - detRate)).toFixed(1) + '%';
+      document.getElementById('sub-kpi-fastpath').textContent = decisionOn
+        ? L.kpiFastpathSub(fmtGroupedInt(s.deterministicSteps || 0))
+        : L.kpiFastpathSubTwoLayer;
 
+      // Adaptive Row 4 layout (3-layer: 2 columns; 2-layer: full-width status card)
       const cardDistillChart = document.getElementById('card-distill-chart');
-      const cardSplitDonut = document.getElementById('card-split-donut');
-      const cardEnvSummary = document.getElementById('card-env-summary');
       const rowDistillTurns = document.getElementById('row-distill-turns');
-      const rowSplitEnv = document.getElementById('row-split-env');
-      if (!decisionOn) {
-        cardDistillChart.classList.add('hidden');
-        cardSplitDonut.classList.add('hidden');
-        rowSplitEnv.classList.add('hidden');
-        if (cardEnvSummary.parentNode !== rowDistillTurns) {
-          rowDistillTurns.appendChild(cardEnvSummary);
-        }
-      } else {
-        cardDistillChart.classList.remove('hidden');
-        cardSplitDonut.classList.remove('hidden');
-        rowSplitEnv.classList.remove('hidden');
-        if (cardEnvSummary.parentNode !== rowSplitEnv) {
-          rowSplitEnv.appendChild(cardEnvSummary);
-        }
-      }
+      if (cardDistillChart) cardDistillChart.classList.toggle('hidden', !decisionOn);
+      if (rowDistillTurns) rowDistillTurns.style.gridTemplateColumns = decisionOn ? '' : '1fr';
 
-      const payloadSubStr = L.kpiPayloadSub(fmtBytes(s.totalRawSnapshotBytes), fmtBytes(s.totalReturnedBytes), fmtK(s.estimatedSavedMainTokens));
-      animateKpiValue('payload-pct', s.payloadReductionPct, 2600, (v) => {
-        document.getElementById('val-reduction-pct').textContent = v.toFixed(1) + '%';
-        document.getElementById('ring-payload').innerHTML = renderRingSvg(v, 96, 9, Math.round(v) + '%', '');
-        document.getElementById('val-reduction-pct-top').textContent = v.toFixed(1) + '%';
-        document.getElementById('ring-payload-top').innerHTML = renderRingSvg(v, 66, 7, Math.round(v) + '%', '');
-      }, animateNumbers);
-      animateKpiValue('saved-bytes', s.totalSavedBytes, 2600, (v) => {
-        const txt = L.kpiSavedBytes(fmtBytes(Math.round(v)));
-        document.getElementById('sub-saved-bytes').textContent = txt;
-        document.getElementById('sub-saved-bytes-top').textContent = txt;
-      }, animateNumbers);
-      document.getElementById('sub-kpi-payload').textContent = payloadSubStr;
-      document.getElementById('sub-kpi-payload-top').textContent = payloadSubStr;
-
-      const tipDistillEl = document.getElementById('tip-kpi-distill');
-      if (decisionOn) {
-        document.getElementById('lbl-kpi-distill').textContent = L.kpiDistill;
-        if (tipDistillEl) tipDistillEl.setAttribute('data-tip', L.tipKpiDistill);
-        document.getElementById('tag-kpi-distill').textContent = 'DISTILL';
-        document.getElementById('scale-distill-mid').textContent = '3.5k';
-        document.getElementById('scale-distill-max').textContent = '50k TPM';
-        document.getElementById('sub-kpi-distill').textContent = L.kpiDistillSub;
-        animateKpiValue('avg-distill', s.avgDistillTokens, 2600, (v) => {
-          document.getElementById('val-avg-distill').innerHTML = Math.round(v).toLocaleString() + ' <span style="font-size:13px;font-weight:500;color:var(--muted);">tokens</span>';
-        }, animateNumbers);
-        const dBadge = document.getElementById('val-distill-badge');
-        dBadge.textContent = s.distillHealthy ? L.distillHealthy : L.distillWarn;
-        dBadge.className = 'badge ' + (s.distillHealthy ? 'badge-green' : 'badge-amber');
-        const dBar = document.getElementById('bar-distill');
-        dBar.style.width = Math.min(100, Math.max(4, (s.avgDistillTokens / 5000) * 100)) + '%';
-        dBar.className = 'meter-fill' + (s.distillHealthy ? '' : ' warn');
-      } else {
-        const avgRet = s.avgReturnedTokens ?? Math.round((s.totalReturnedBytes || 0) / 4 / Math.max(1, s.totalCalls || 1));
-        const retHealthy = avgRet <= 1500;
-        document.getElementById('lbl-kpi-distill').textContent = L.kpiReceipt;
-        if (tipDistillEl) tipDistillEl.setAttribute('data-tip', L.tipKpiReceipt);
-        document.getElementById('tag-kpi-distill').textContent = 'RECEIPT';
-        document.getElementById('scale-distill-mid').textContent = '1k';
-        document.getElementById('scale-distill-max').textContent = '4k tok';
-        document.getElementById('sub-kpi-distill').textContent = L.kpiReceiptSub;
-        animateKpiValue('avg-distill', avgRet, 2600, (v) => {
-          document.getElementById('val-avg-distill').innerHTML = Math.round(v).toLocaleString() + ' <span style="font-size:13px;font-weight:500;color:var(--muted);">tokens</span>';
-        }, animateNumbers);
-        const dBadge = document.getElementById('val-distill-badge');
-        dBadge.textContent = retHealthy ? L.receiptHealthy : L.receiptWarn;
-        dBadge.className = 'badge ' + (retHealthy ? 'badge-green' : 'badge-amber');
-        const dBar = document.getElementById('bar-distill');
-        dBar.style.width = Math.min(100, Math.max(4, (avgRet / 4000) * 100)) + '%';
-        dBar.className = 'meter-fill' + (retHealthy ? '' : ' warn');
-      }
-
-      if (decisionOn) {
-        animateKpiValue('decision-calls', s.totalDecisionCalls, 2600, (v) => {
-          document.getElementById('val-cost').textContent = L.kpiCostVal(Math.round(v).toLocaleString());
-        }, animateNumbers);
-        const tokStr = fmtK(s.totalDecisionInputTokens);
-        document.getElementById('sub-kpi-cost').textContent = L.kpiCostSub(tokStr);
-        const Pq = getChartPalette();
-        const rawLast7 = (latestSeries || []).slice(-7);
-        const last7 = rawLast7.length < 7
-          ? Array.from({ length: 7 - rawLast7.length }, () => ({ label: '', decisionCalls: 0 })).concat(rawLast7)
-          : rawLast7;
-        const maxDecisionCalls7d = Math.max(0, ...last7.map((d) => Number(d && d.decisionCalls || 0)));
-        document.getElementById('bars-quota').innerHTML = last7.map((d) => {
-          const calls = Number(d && d.decisionCalls || 0);
-          const hasCalls = calls > 0 && maxDecisionCalls7d > 0;
-          const h = hasCalls ? Math.max(5, Math.round((calls / maxDecisionCalls7d) * 22)) : 3;
-          const bg = hasCalls ? Pq.ringStroke : Pq.emptyBar;
-          const tip = d && d.label ? (' title="' + esc(L.kpiCallsBarTip(d.label, calls.toLocaleString())) + '"') : '';
-          return '<div' + tip + ' style="flex:1;height:' + h + 'px;border-radius:3px;background:' + bg + ';"></div>';
-        }).join('');
-      }
-
-      renderTrendChart();
       renderValueFunnels(s);
+      renderTrendChart();
       if (decisionOn) {
-        renderDistillDistributionChart();
+        renderDistillDistributionChart(s);
       }
       renderTurnsAndStatusCard(s);
 
-      if (decisionOn) {
-        document.getElementById('lbl-split-total').textContent = L.splitTotal(s.totalSteps);
-        const aiSteps = Math.max(0, s.totalSteps - s.deterministicSteps);
-        const aiPct = Number((100 - s.deterministicRatePct).toFixed(1));
-        document.getElementById('donut-split').innerHTML = renderRingSvg(s.deterministicRatePct, 112, 11, s.deterministicRatePct.toFixed(1) + '%', L.splitCenter);
-        document.getElementById('val-split-det').textContent = s.deterministicRatePct.toFixed(1) + '% (' + s.deterministicSteps + ')';
-        document.getElementById('val-split-ai').textContent = aiPct.toFixed(1) + '% (' + aiSteps + ')';
-        document.getElementById('lbl-split-footer').textContent = L.splitFooter(s.avgLatencyMs, s.successRatePct);
-      }
-
       if (env) {
         const keyMask = env.provider === 'google' ? env.keys.geminiApiKey : env.keys.jevApiKey;
+        const providerText = env.provider + ' / ' + env.model;
+        const keyText = env.hasProviderKey ? L.envKeyOk(keyMask || '****') : L.envKeyNo;
         const providerHtml = decisionOn
-          ? ('<div class="env-row"><span class="env-k">' + L.envProvider + '</span><span class="env-v mono">' + esc(env.provider) + ' / ' + esc(env.model) + '</span></div>' +
-             '<div class="env-row"><span class="env-k">' + L.envKey + '</span><span class="env-v">' + (env.hasProviderKey ? ('<span style="color:#059669;">● </span>' + L.envKeyOk(esc(keyMask || '****'))) : L.envKeyNo) + '</span></div>')
-          : ('<div class="env-row"><span class="env-k">' + L.envProvider + '</span><span class="env-v"><span style="color:#059669;">● </span>' + L.envDecisionDisabled + '</span></div>');
+          ? ('<div class="env-bar-item"><div class="env-bar-k">' + L.envProvider + '</div><div class="env-bar-v mono" title="' + esc(providerText) + '">' + esc(providerText) + '</div></div>' +
+             '<div class="env-bar-item"><div class="env-bar-k">' + L.envKey + '</div><div class="env-bar-v" title="' + esc(keyText) + '">' + (env.hasProviderKey ? ('<span style="color:#059669;">● </span>' + esc(keyText)) : esc(keyText)) + '</div></div>')
+          : ('<div class="env-bar-item"><div class="env-bar-k">' + L.envProvider + '</div><div class="env-bar-v" title="' + esc(L.envDecisionDisabled) + '"><span style="color:#059669;">● </span>' + esc(L.envDecisionDisabled) + '</div></div>' +
+             '<div class="env-bar-item"><div class="env-bar-k">' + L.envKey + '</div><div class="env-bar-v"><span style="color:#059669;">● </span>' + (lang === 'zh-CN' ? '免密钥' : 'Zero-key') + '</div></div>');
         document.getElementById('env-summary-list').innerHTML =
           providerHtml +
-          '<div class="env-row"><span class="env-k">' + L.envBrowser + '</span><span class="env-v">' + esc(env.browserLabel) + '</span></div>' +
-          '<div class="env-row"><span class="env-k">' + L.envProxy + '</span><span class="env-v">' + (env.network.proxyConfigured ? L.envProxyOn : L.envProxyDirect) + '</span></div>';
+          '<div class="env-bar-item"><div class="env-bar-k">' + L.envBrowser + '</div><div class="env-bar-v" title="' + esc(env.browserLabel) + '">' + esc(env.browserLabel) + '</div></div>';
         document.getElementById('lbl-env-rev').textContent = 'Revision #' + env.revision;
       }
 
@@ -839,13 +813,160 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         }
       }
 
-      const detailsSummaryEl = document.getElementById('lbl-details-summary');
-      if (detailsSummaryEl) detailsSummaryEl.textContent = L.detailsSummaryTitle;
-      const detailsCountEl = document.getElementById('badge-details-count');
-      if (detailsCountEl) detailsCountEl.textContent = L.detailsSummaryCount(s.totalCalls || 0, (latestRecentTraces || []).length);
-
       renderBreakdownTable();
       renderRecentTraces();
+    }
+
+    function renderGuideView() {
+      const host = document.getElementById('view-guide');
+      if (!host) return;
+      const isZh = lang === 'zh-CN';
+      const tx = (zh, en) => (isZh ? zh : en);
+      const defs =
+        '<defs>' +
+          '<marker id="gd-arr-mint" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" class="gd-arr-mint"/></marker>' +
+          '<marker id="gd-arr-amber" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" class="gd-arr-amber"/></marker>' +
+          '<marker id="gd-arr-indigo" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" class="gd-arr-indigo"/></marker>' +
+          '<marker id="gd-arr-muted" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" class="gd-arr-muted"/></marker>' +
+        '</defs>';
+
+      const diagramCompare =
+        '<div class="gd-canvas">' +
+          '<svg role="img" viewBox="0 0 840 278" text-anchor="middle" xmlns="http://www.w3.org/2000/svg" aria-label="' + tx('传统浏览器 MCP 5 轮重载快照与 AirBrowse 1 轮本地闭环对比', 'Comparison of traditional 5-turn browser MCP vs AirBrowse 1-turn local loop') + '">' +
+            defs +
+            '<text class="gd-band-tag is-warn" x="24" y="28" text-anchor="start">' + tx('传统浏览器 MCP · 每次操作往返一次', 'TRADITIONAL BROWSER MCP · 1 TURN PER STEP') + '</text>' +
+            '<g class="gd-node is-muted" transform="translate(24 42)"><rect width="152" height="62" rx="10"/><text x="76" y="27">' + tx('主 AI', 'Main AI') + '</text><text class="sub" x="76" y="46">' + tx('5 轮往返 · 上下文膨胀', '5 turns · context bloats') + '</text></g>' +
+            '<g class="gd-node is-muted" transform="translate(476 42)"><rect width="166" height="62" rx="10"/><text x="83" y="27">' + tx('浏览器', 'Browser') + '</text><text class="sub" x="83" y="46">' + tx('整页原始 HTML / DOM', 'Full raw HTML / DOM') + '</text></g>' +
+            '<path class="gd-line is-amber gd-flow-slow" d="M176 58 H472" marker-end="url(#gd-arr-amber)"/>' +
+            '<path class="gd-line is-amber gd-flow-rev" d="M476 86 H180" marker-end="url(#gd-arr-amber)"/>' +
+            '<rect class="gd-chip-warn" x="246" y="45" width="160" height="22" rx="11"/><text class="gd-tag is-amber" x="326" y="60">' + tx('×5 轮逐步点击与读取', '×5 step-by-step calls') + '</text>' +
+            '<text class="gd-tag is-amber" x="326" y="104">' + tx('每轮回传 ~120 KB 原始快照', '~120 KB raw snapshot / turn') + '</text>' +
+            '<g class="gd-stat is-warn" transform="translate(664 44)"><rect width="152" height="58" rx="10"/><text x="76" y="26">~600 KB</text><text class="sub" x="76" y="45">' + tx('5 轮累计输入载荷', '5 turns total input') + '</text></g>' +
+            '<line class="gd-sep" x1="24" y1="132" x2="816" y2="132"/>' +
+            '<text class="gd-band-tag is-mint" x="24" y="158" text-anchor="start">' + tx('AirBrowse · 多步合并下发 + 本地闭环执行', 'AIRBROWSE · BATCHED INTENT + LOCAL EXECUTION LOOP') + '</text>' +
+            '<g class="gd-node is-main" transform="translate(24 174)"><rect width="152" height="68" rx="10"/><text x="76" y="29">' + tx('主 AI', 'Main AI') + '</text><text class="sub" x="76" y="49">browser_run_steps</text></g>' +
+            '<g class="gd-node is-main gd-pulse" transform="translate(274 174)"><rect width="194" height="68" rx="10"/><text x="97" y="28">' + tx('AirBrowse 本地引擎', 'AirBrowse Engine') + '</text><text class="sub" x="97" y="48">' + tx('本地 DOM 蒸馏 · 连续执行 5 步', 'DOM distill · 5 local steps') + '</text></g>' +
+            '<g class="gd-node" transform="translate(526 174)"><rect width="116" height="68" rx="10"/><text x="58" y="29">' + tx('浏览器', 'Browser') + '</text><text class="sub" x="58" y="49">' + tx('本地闭环', 'Local loop') + '</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M176 193 H270" marker-end="url(#gd-arr-mint)"/>' +
+            '<path class="gd-line is-mint gd-flow-rev" d="M274 224 H180" marker-end="url(#gd-arr-mint)"/>' +
+            '<path class="gd-line is-mint gd-flow" d="M468 193 H522" marker-end="url(#gd-arr-mint)"/>' +
+            '<path class="gd-line is-mint gd-flow-rev" d="M526 224 H472" marker-end="url(#gd-arr-mint)"/>' +
+            '<text class="gd-tag is-mint" x="224" y="185">' + tx('1 次下发', '1 call') + '</text>' +
+            '<text class="gd-tag is-mint" x="224" y="242">' + tx('< 2 KB 回执', '< 2 KB receipt') + '</text>' +
+            '<text class="gd-tag is-quiet" x="497" y="258">' + tx('本地 5 步', '5 steps') + '</text>' +
+            '<g class="gd-stat is-mint" transform="translate(664 176)"><rect width="152" height="64" rx="10"/><text x="76" y="28">' + tx('省 95%–99%', '95%–99% Saved') + '</text><text class="sub" x="76" y="48">' + tx('5 轮压缩为 1 轮', '5 turns → 1 turn') + '</text></g>' +
+          '</svg>' +
+        '</div>';
+
+      const diagramRouting =
+        '<div class="gd-canvas">' +
+          '<svg role="img" viewBox="0 0 840 296" text-anchor="middle" xmlns="http://www.w3.org/2000/svg" aria-label="' + tx('本地 DOM 蒸馏、确定性直通（零 AI）、判断型 AI 兜底与存疑交回三层分流图', 'Local DOM distillation and 3-layer deterministic, Decision AI, and handoff routing') + '">' +
+            defs +
+            '<g class="gd-node is-muted" transform="translate(20 34)"><rect width="132" height="62" rx="10"/><text x="66" y="27">' + tx('原始 DOM', 'Raw DOM') + '</text><text class="sub" x="66" y="46">' + tx('~120 KB 快照', '~120 KB page') + '</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M152 65 H192" marker-end="url(#gd-arr-mint)"/>' +
+            '<g class="gd-node is-main" transform="translate(196 34)"><rect width="166" height="62" rx="10"/><text x="83" y="27">' + tx('本地 DOM 蒸馏', 'DOM Distillation') + '</text><text class="sub" x="83" y="46">' + tx('剔除噪音 · 提取交互候选', 'Strip noise · candidates') + '</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M362 65 H436" marker-end="url(#gd-arr-mint)"/>' +
+            '<text class="gd-tag is-mint" x="399" y="54">' + tx('规则唯一命中', 'Unique match') + '</text>' +
+            '<g class="gd-node is-main" transform="translate(440 34)"><rect width="174" height="62" rx="10"/><text x="87" y="27">' + tx('确定性直通（零 AI）', 'Deterministic (0-AI)') + '</text><text class="sub" x="87" y="46">' + tx('毫秒级命中 · 0 tokens', 'Millisecond · 0 tokens') + '</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M614 65 H654" marker-end="url(#gd-arr-mint)"/>' +
+            '<g class="gd-node is-main" transform="translate(658 34)"><rect width="162" height="62" rx="10"/><text x="81" y="27">' + tx('执行与状态校验', 'Execute & Verify') + '</text><text class="sub" x="81" y="46">' + tx('点击 / 填写 / 断言', 'Click · type · assert') + '</text></g>' +
+            '<path class="gd-line is-indigo gd-flow-slow" d="M279 96 V196 Q279 208 291 208 H326" marker-end="url(#gd-arr-indigo)"/>' +
+            '<text class="gd-tag is-indigo" x="268" y="156" text-anchor="end">' + tx('规则未命中 / 同名歧义', 'Ambiguous / no match') + '</text>' +
+            '<g class="gd-node is-indigo" transform="translate(330 174)"><rect width="200" height="68" rx="10"/><text x="100" y="28">' + tx('判断型 AI（可选兜底）', 'Decision AI (Optional)') + '</text><text class="sub" x="100" y="48">' + tx('仅选索引 · 零输出 tokens', 'Index-only · 0 output tokens') + '</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M530 194 H714 Q726 194 726 182 V100" marker-end="url(#gd-arr-mint)"/>' +
+            '<text class="gd-tag is-mint" x="626" y="185">' + tx('置信度与分差通过', 'Thresholds passed') + '</text>' +
+            '<path class="gd-line is-amber gd-flow-slow" d="M530 226 H654" marker-end="url(#gd-arr-amber)"/>' +
+            '<text class="gd-tag is-amber" x="592" y="246">' + tx('存疑 / 关闭 AI', 'Low conf / off') + '</text>' +
+            '<g class="gd-node is-warn" transform="translate(658 196)"><rect width="162" height="62" rx="10"/><text x="81" y="27">' + tx('存疑交回主 AI', 'Ambiguity Handoff') + '</text><text class="sub" x="81" y="46">' + tx('附候选清单 · 绝不盲点', 'Candidates · no misclick') + '</text></g>' +
+            '<g class="gd-badge-row" transform="translate(20 264)">' +
+              '<text class="gd-foot-note" x="0" y="14" text-anchor="start">' + tx('主干为默认零 AI 快速路径；仅遇歧义时进入判断型 AI，仍无把握则安全交回主 AI。', 'Mint path is the default 0-AI fast-path; Decision AI runs only on ambiguity, with safe handoff when uncertain.') + '</text>' +
+            '</g>' +
+          '</svg>' +
+        '</div>';
+
+      const diagramPrivacy =
+        '<div class="gd-canvas">' +
+          '<svg role="img" viewBox="0 0 840 218" text-anchor="middle" xmlns="http://www.w3.org/2000/svg" aria-label="' + tx('AirBrowse 127.0.0.1 本机回环隐私边界示意图', 'AirBrowse 127.0.0.1 local loopback privacy boundary diagram') + '">' +
+            defs +
+            '<rect class="gd-boundary" x="16" y="14" width="808" height="190" rx="14"/>' +
+            '<text class="gd-band-tag is-mint" x="34" y="38" text-anchor="start">' + tx('本机回环边界 · 127.0.0.1 Loopback · 零云端中转', 'LOCAL LOOPBACK PERIMETER · 127.0.0.1 · ZERO CLOUD RELAY') + '</text>' +
+            '<g class="gd-node" transform="translate(38 66)"><rect width="184" height="68" rx="10"/><text x="92" y="28">' + tx('主 AI 客户端', 'Main AI Client') + '</text><text class="sub" x="92" y="48">Claude / Cursor / Codex</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M222 89 H304" marker-end="url(#gd-arr-mint)"/>' +
+            '<path class="gd-line is-mint gd-flow-rev" d="M308 112 H226" marker-end="url(#gd-arr-mint)"/>' +
+            '<text class="gd-tag is-quiet" x="265" y="81">MCP stdio</text>' +
+            '<g class="gd-node is-main" transform="translate(308 66)"><rect width="204" height="68" rx="10"/><text x="102" y="28">' + tx('AirBrowse 本地引擎', 'AirBrowse Local Engine') + '</text><text class="sub" x="102" y="48">' + tx('仅记录纯数值与脱敏域名', 'Numeric stats & hostnames only') + '</text></g>' +
+            '<path class="gd-line is-mint gd-flow" d="M512 86 H552 Q564 86 564 74 V74 Q564 64 576 64 H606" marker-end="url(#gd-arr-mint)"/>' +
+            '<path class="gd-line is-mint gd-flow" d="M512 114 H552 Q564 114 564 126 V126 Q564 136 576 136 H606" marker-end="url(#gd-arr-mint)"/>' +
+            '<text class="gd-tag is-quiet" x="564" y="54">CDP</text>' +
+            '<text class="gd-tag is-mint" x="564" y="154">:19384</text>' +
+            '<g class="gd-node" transform="translate(610 42)"><rect width="192" height="48" rx="9"/><text x="96" y="21">' + tx('独立浏览器', 'Managed Browser') + '</text><text class="sub" x="96" y="38">' + tx('隔离 Profile · 自动启动', 'Isolated profile') + '</text></g>' +
+            '<g class="gd-node is-main" transform="translate(610 106)"><rect width="192" height="48" rx="9"/><text x="96" y="21">' + tx('日常浏览器（伴侣插件）', 'Daily Browser (Extension)') + '</text><text class="sub" x="96" y="38">' + tx('复用登录态 · 仅连本机', 'Existing tabs · localhost only') + '</text></g>' +
+            '<text class="gd-foot-note" x="420" y="188">' + tx('不落盘网页正文  ·  不上传 Cookie / 登录态  ·  不记录完整带参 URL', 'Never stores page text  ·  Never uploads cookies  ·  Never logs full query URLs') + '</text>' +
+          '</svg>' +
+        '</div>';
+
+      const headerHtml =
+        '<h1 class="guide-main-title">' + tx('AirBrowse 产品说明', 'AirBrowse Product Guide') + '</h1>';
+
+      host.innerHTML = headerHtml +
+        '<div class="card guide-card guide-full guide-hero">' +
+          '<span class="guide-pill">' + tx('核心架构', 'Architecture') + '</span>' +
+          '<h2>' + tx('主 AI 只管思考，机械活交给本地引擎', 'Main AI Thinks, Local Engine Acts') + '</h2>' +
+          '<p class="guide-lead">' + tx(
+            '用传统浏览器 MCP 操作网页，每点一次按钮都要把整页原始 HTML 发给主 AI 重看一遍。AirBrowse 在主 AI 和浏览器之间增加了一层 <strong>本地执行引擎</strong>：主 AI 只需一次性下发目标，DOM 蒸馏、多步执行与状态校验全部在本地闭环完成，只把精简回执交回给主 AI。',
+            'Traditional browser MCPs force your Main AI to re-read raw page HTML on every single click. AirBrowse places a <strong>Local Execution Engine</strong> between your Main AI and the browser: your Main AI sends the intent once, while DOM distillation, multi-step execution, and verification run locally—returning only a compact receipt.'
+          ) + '</p>' +
+          '<div class="guide-hero-metrics">' +
+            '<span><strong>95%–99%</strong> ' + tx('主 AI 载荷压缩', 'Payload reduction') + '</span>' +
+            '<span><strong>5 → 1</strong> ' + tx('多步轮次合并', 'Turns compressed') + '</span>' +
+            '<span><strong>127.0.0.1</strong> ' + tx('100% 本地回环', '100% local loopback') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card guide-card guide-full">' +
+          '<span class="guide-pill">' + tx('工作原理 · 对比', 'How It Works · Comparison') + '</span>' +
+          '<h3>' + tx('传统浏览器 MCP vs AirBrowse：从 5 轮重载快照到 1 轮精简回执', 'Traditional Browser MCP vs AirBrowse: 5 Heavy Turns to 1 Compact Receipt') + '</h3>' +
+          '<p class="guide-desc">' + tx(
+            '传统方式每步都要把上百 KB 的原始快照塞回主 AI，轮次越多历史上下文越重；AirBrowse 通过 <code>browser_run_steps</code> 一次下发整段目标，在本地跑完所有步骤后仅返回不到 2 KB 的结构化回执。',
+            'Traditional tools push hundreds of KB of raw snapshots back to your Main AI on every turn, snowballing context history. AirBrowse batches the goal via <code>browser_run_steps</code>, runs all steps locally, and returns a receipt under 2 KB.'
+          ) + '</p>' +
+          diagramCompare +
+        '</div>' +
+        '<div class="card guide-card guide-full">' +
+          '<span class="guide-pill">' + tx('核心引擎 · 蒸馏与三层分流', 'Core Engine · Distillation & 3-Layer Routing') + '</span>' +
+          '<h3>' + tx('本地 DOM 蒸馏 + 确定性直通（零 AI）+ 判断型 AI 兜底', 'Local DOM Distillation + Deterministic Fast-Path (0-AI) + Decision AI Fallback') + '</h3>' +
+          '<p class="guide-desc">' + tx(
+            '先在浏览器内完成 <strong>本地 DOM 蒸馏</strong>，剔除广告、样式与非交互节点；明确控件走 <strong>确定性直通（零 AI）</strong> 毫秒级执行，不消耗任何 tokens；仅遇同名或模糊控件时才调用可选的 <strong>判断型 AI</strong>（仅选索引、零输出 tokens），置信度仍不足时主动 <strong>存疑交回</strong> 主 AI，避免误操作。',
+            'First, <strong>Local DOM Distillation</strong> strips ads, styles, and non-interactive nodes inside the browser. Clear controls take the <strong>Deterministic Fast-Path (0-AI)</strong> in milliseconds with zero tokens. Only ambiguous controls route to the optional <strong>Decision AI</strong> (index-only selection, zero output tokens), with <strong>Ambiguity Handoff</strong> back to your Main AI whenever confidence stays low.'
+          ) + '</p>' +
+          diagramRouting +
+        '</div>' +
+        '<div class="card guide-card">' +
+          '<span class="guide-pill">' + tx('核心场景 1 · 读取网页', 'Scenario 1 · Reading Pages') + '</span>' +
+          '<h3>' + tx('读取正文与列表：90%+ 噪音拦在本地', 'Reading Pages: 90%+ DOM Noise Blocked Locally') + '</h3>' +
+          '<p class="guide-desc">' + tx(
+            '主 AI 请求读取文章正文或表格列表时，AirBrowse 在本地剥离导航、广告、脚本与深层嵌套，仅返回边界可控的精简正文或结构化 JSON，不让网页垃圾污染主 AI 上下文。',
+            'When your Main AI reads an article or structured list, AirBrowse strips navigation, ads, scripts, and deep DOM nesting locally—returning bounded clean text or structured JSON.'
+          ) + '</p>' +
+          '<div class="guide-mini-stat"><span>' + tx('原始页面 ~120 KB', 'Raw page ~120 KB') + '</span><i>→</i><strong>' + tx('精简正文 / JSON < 2 KB', 'Clean text / JSON < 2 KB') + '</strong></div>' +
+        '</div>' +
+        '<div class="card guide-card">' +
+          '<span class="guide-pill">' + tx('核心场景 2 · 多步操作', 'Scenario 2 · Multi-Step Flows') + '</span>' +
+          '<h3>' + tx('连续表单与点击：省下主 AI 轮次', 'Multi-Step Flows: Save Main AI Turns') + '</h3>' +
+          '<p class="guide-desc">' + tx(
+            '打开网页、填写表单、点击提交与结果断言打包为 1 次 <code>browser_run_steps</code> 调用，在本地依次执行并校验，避免 5–10 轮主 AI 往返带来的延迟与 tokens 浪费。',
+            'Opening pages, filling forms, clicking submit, and verifying state are packed into a single <code>browser_run_steps</code> call—eliminating 5–10 Main AI round-trips and context bloat.'
+          ) + '</p>' +
+          '<div class="guide-mini-stat"><span>' + tx('传统 5–10 轮往返', '5–10 round-trips') + '</span><i>→</i><strong>' + tx('AirBrowse 1 轮完成', '1 AirBrowse turn') + '</strong></div>' +
+        '</div>' +
+        '<div class="card guide-card guide-full">' +
+          '<span class="guide-pill">' + tx('本地与隐私 · 零云端中转', 'Local & Privacy · Zero Cloud Relay') + '</span>' +
+          '<h3>' + tx('100% 本地运行 · 独立浏览器与伴侣插件均走本机回环', '100% Local Execution · Dedicated Browser & Companion Extension on Loopback') + '</h3>' +
+          '<p class="guide-desc">' + tx(
+            'AirBrowse 引擎、数据大屏统计与伴侣插件桥接全部运行在你的本机（仅监听 <code>127.0.0.1</code> 回环端口），本地统计仅记录纯数值与脱敏域名，绝不落盘网页正文、Cookie 或完整带参 URL。',
+            'The AirBrowse engine, telemetry dashboard, and Companion Extension bridge run strictly on your machine (<code>127.0.0.1</code> loopback only). Local stats store numeric metrics and sanitized hostnames only—never page text, cookies, or full query URLs.'
+          ) + '</p>' +
+          diagramPrivacy +
+        '</div>';
     }
 
     function fmtTraceTime(iso) {
@@ -938,4 +1059,5 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         );
       }).join('');
     }
+
 `;
