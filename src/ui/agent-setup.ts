@@ -10,7 +10,7 @@ export interface McpLaunchSpec {
   args: string[];
 }
 
-const STALE_PNPM_AIRBROWSE_RE = /[\\/]\.pnpm[\\/][^\\/"']*airbrowse[^\\/"']*[\\/]/i;
+const STALE_PNPM_AIRBROWSE_RE = /[\\/]+\.pnpm[\\/]+[^\\/"']*airbrowse[^\\/"']*[\\/]+/i;
 
 export function resolveMcpLaunchSpec(options?: {
   platform?: NodeJS.Platform;

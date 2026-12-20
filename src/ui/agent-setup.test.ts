@@ -413,5 +413,30 @@ describe('agent one-click setup', () => {
 
     const cursorJson = JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf-8'));
     expect(cursorJson.mcpServers.airbrowse.args).toEqual(['/already/stable/dist/index.js']);
+
+    // Windows TOML/JSON files escape backslashes as \\ (e.g. D:\\...\\.pnpm\\@aquelity+airbrowse@1.1.0\\...)
+    const winHome = createTempHome();
+    fs.mkdirSync(path.join(winHome, '.codex'), { recursive: true });
+    fs.writeFileSync(
+      path.join(winHome, '.codex', 'config.toml'),
+      [
+        '[mcp_servers.airbrowse]',
+        'command = "D:\\\\Devenv\\\\nodejs\\\\node.exe"',
+        'args = ["D:\\\\Devenv\\\\pnpm-global\\\\global\\\\5\\\\.pnpm\\\\@aquelity+airbrowse@1.1.0\\\\node_modules\\\\@aquelity\\\\airbrowse\\\\dist\\\\index.js"]',
+        'enabled = true',
+        '',
+      ].join('\r\n'),
+      'utf-8'
+    );
+    const winStable = 'D:\\Devenv\\pnpm-global\\global\\5\\node_modules\\@aquelity\\airbrowse\\dist\\index.js';
+    const winRepaired = repairStalePnpmAgentConfigs({
+      homeDir: winHome,
+      platform: 'win32',
+      launchSpec: { command: 'D:\\Devenv\\nodejs\\node.exe', args: [winStable] },
+    });
+    expect(winRepaired).toEqual(['codex']);
+    const winCodexToml = fs.readFileSync(path.join(winHome, '.codex', 'config.toml'), 'utf-8');
+    expect(winCodexToml).toContain(JSON.stringify(winStable));
+    expect(winCodexToml).not.toContain('.pnpm');
   });
 });
