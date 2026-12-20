@@ -1,12 +1,14 @@
 export function buildScriptBootstrap(params: {
   safeVersion: string;
   safeReleaseNotesJson?: string;
+  autoShowWhatsNew?: boolean;
 }): string {
-  const { safeVersion, safeReleaseNotesJson = 'null' } = params;
+  const { safeVersion, safeReleaseNotesJson = 'null', autoShowWhatsNew = false } = params;
   return `    const UPDATE_DISMISS_KEY = 'airbrowse_dismissed_update_version';
     const LAST_SEEN_VERSION_KEY = 'airbrowse_last_seen_version';
     const CURRENT_APP_VERSION = '${safeVersion}';
     const RELEASE_NOTES = ${safeReleaseNotesJson};
+    const AUTO_SHOW_WHATS_NEW = ${autoShowWhatsNew ? 'true' : 'false'};
     let updateState = { checking: false, upgrading: false, progress: 0, upgradedTo: null, info: null };
     let upgradeProgressTimer = null;
 
@@ -85,10 +87,18 @@ export function buildScriptBootstrap(params: {
       if (modal) modal.classList.remove('hidden');
     }
 
+    function markWhatsNewSeen() {
+      try { localStorage.setItem(LAST_SEEN_VERSION_KEY, CURRENT_APP_VERSION); } catch (_) {}
+      api('/api/ui/whats-new-seen', {
+        method: 'POST',
+        body: JSON.stringify({ version: CURRENT_APP_VERSION }),
+      }).catch(() => {});
+    }
+
     function closeWhatsNewModal() {
       const modal = document.getElementById('whats-new-modal');
       if (modal) modal.classList.add('hidden');
-      try { localStorage.setItem(LAST_SEEN_VERSION_KEY, CURRENT_APP_VERSION); } catch (_) {}
+      markWhatsNewSeen();
     }
 
     function maybeShowWhatsNewOnStartup() {
@@ -100,13 +110,14 @@ export function buildScriptBootstrap(params: {
       }
       let lastSeen = '';
       try { lastSeen = localStorage.getItem(LAST_SEEN_VERSION_KEY) || ''; } catch (_) {}
-      if (!lastSeen) {
-        try { localStorage.setItem(LAST_SEEN_VERSION_KEY, CURRENT_APP_VERSION); } catch (_) {}
+      if (lastSeen === CURRENT_APP_VERSION) return;
+      if (AUTO_SHOW_WHATS_NEW && items.length > 0) {
+        openWhatsNewModal();
         return;
       }
-      if (lastSeen !== CURRENT_APP_VERSION && items.length > 0) {
+      if (lastSeen && lastSeen !== CURRENT_APP_VERSION && items.length > 0) {
         openWhatsNewModal();
-      } else if (lastSeen !== CURRENT_APP_VERSION) {
+      } else if (!lastSeen && !AUTO_SHOW_WHATS_NEW) {
         try { localStorage.setItem(LAST_SEEN_VERSION_KEY, CURRENT_APP_VERSION); } catch (_) {}
       }
     }
@@ -274,6 +285,10 @@ export function buildScriptBootstrap(params: {
     document.getElementById('btn-fb-submit').onclick = () => submitFeedback();
     applyStaticLabels();
     renderAboutAndProducts();
+    const initialTabParam = new URLSearchParams(window.location.search || '').get('tab');
+    if (initialTabParam && ['dashboard', 'settings', 'mcp', 'guide', 'system'].includes(initialTabParam)) {
+      switchTab(initialTabParam);
+    }
     maybeShowWhatsNewOnStartup();
     Promise.all([loadStatsData(false), loadConfigData(true), loadAgentsStatus(), loadExtensionStatus()])
       .then(() => {

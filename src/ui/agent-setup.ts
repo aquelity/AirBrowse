@@ -39,21 +39,39 @@ export type SupportedAgentId =
   | 'claude-code'
   | 'codex'
   | 'cursor'
+  | 'antigravity'
   | 'windsurf'
+  | 'claude-desktop'
+  | 'kiro'
+  | 'zed'
+  | 'vscode-copilot'
   | 'cline'
   | 'roo-code'
-  | 'vscode-copilot';
+  | 'trae'
+  | 'qoder'
+  | 'codebuddy'
+  | 'lingma';
 
 export const SUPPORTED_AGENT_IDS: readonly SupportedAgentId[] = [
   'claude-code',
   'codex',
   'cursor',
+  'antigravity',
   'windsurf',
+  'claude-desktop',
+  'kiro',
+  'zed',
+  'vscode-copilot',
   'cline',
   'roo-code',
-  'vscode-copilot',
+  'trae',
+  'qoder',
+  'codebuddy',
+  'lingma',
 ] as const;
 
+export type AgentRegion = 'cn' | 'global';
+export type AgentCategory = 'ide' | 'desktop' | 'cli' | 'ide-cli';
 export type RulesStatus = 'current' | 'outdated' | 'missing' | 'unsupported';
 
 export const CURRENT_RULES_VERSION = 2;
@@ -61,6 +79,9 @@ export const CURRENT_RULES_VERSION = 2;
 export interface AgentIntegrationStatus {
   id: SupportedAgentId;
   name: string;
+  nameZh?: string;
+  region: AgentRegion;
+  category: AgentCategory;
   detected: boolean;
   mcpInstalled: boolean;
   rulesSupported: boolean;
@@ -135,19 +156,68 @@ function commandExists(cmd: string): boolean {
   return false;
 }
 
-export function resolveVsCodeUserDir(
+function resolveAppSupportDir(
+  appName: string,
   homeDir: string,
   platform: NodeJS.Platform = process.platform,
   appData?: string
 ): string {
   if (platform === 'darwin') {
-    return path.join(homeDir, 'Library', 'Application Support', 'Code', 'User');
+    return path.join(homeDir, 'Library', 'Application Support', appName);
   }
   if (platform === 'win32') {
     const base = appData || process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
-    return path.join(base, 'Code', 'User');
+    return path.join(base, appName);
   }
-  return path.join(homeDir, '.config', 'Code', 'User');
+  return path.join(homeDir, '.config', appName);
+}
+
+export function resolveVsCodeUserDir(
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+  appData?: string
+): string {
+  return path.join(resolveAppSupportDir('Code', homeDir, platform, appData), 'User');
+}
+
+export function resolveClaudeDesktopConfigDir(
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+  appData?: string
+): string {
+  return resolveAppSupportDir('Claude', homeDir, platform, appData);
+}
+
+export function resolveZedConfigDir(
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+  appData?: string,
+  xdgConfigHome?: string
+): string {
+  if (platform === 'win32') {
+    const base = appData || process.env.APPDATA || path.join(homeDir, 'AppData', 'Roaming');
+    return path.join(base, 'Zed');
+  }
+  const base = xdgConfigHome || (homeDir === os.homedir() ? process.env.XDG_CONFIG_HOME : undefined) || path.join(homeDir, '.config');
+  return path.join(base, 'zed');
+}
+
+export function resolveCodeBuddyConfigCandidates(homeDir: string): string[] {
+  return [
+    path.join(homeDir, '.codebuddy', '.mcp.json'),
+    path.join(homeDir, '.codebuddy', 'mcp.json'),
+    path.join(homeDir, '.codebuddy.json'),
+  ];
+}
+
+export function resolveCodeBuddyConfigPath(homeDir: string): string {
+  const candidates = resolveCodeBuddyConfigCandidates(homeDir);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates[0];
 }
 
 function readTextSafe(filePath: string): string | null {
@@ -156,6 +226,82 @@ function readTextSafe(filePath: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Strip // line comments, /* block comments * /, and trailing commas outside string literals
+ * so JSONC configs (Zed, CodeBuddy, Qoder, VS Code) parse reliably.
+ */
+export function parseJsonc(raw: string): unknown {
+  let stripped = '';
+  let i = 0;
+  let inString = false;
+  let escaped = false;
+  while (i < raw.length) {
+    const ch = raw[i];
+    const next = raw[i + 1];
+    if (inString) {
+      stripped += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      stripped += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < raw.length && raw[i] !== '\n' && raw[i] !== '\r') i += 1;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < raw.length && !(raw[i] === '*' && raw[i + 1] === '/')) i += 1;
+      i += 2;
+      continue;
+    }
+    stripped += ch;
+    i += 1;
+  }
+
+  // Remove trailing commas before } or ] outside strings
+  let cleaned = '';
+  inString = false;
+  escaped = false;
+  for (let j = 0; j < stripped.length; j += 1) {
+    const ch = stripped[j];
+    if (inString) {
+      cleaned += ch;
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      cleaned += ch;
+      continue;
+    }
+    if (ch === ',') {
+      let k = j + 1;
+      while (k < stripped.length && /\s/.test(stripped[k])) k += 1;
+      if (stripped[k] === '}' || stripped[k] === ']') {
+        continue;
+      }
+    }
+    cleaned += ch;
+  }
+
+  return JSON.parse(cleaned);
 }
 
 function writeFileAtomic(filePath: string, content: string): void {
@@ -189,11 +335,13 @@ function backupFileOnce(filePath: string): string | null {
   return bakPath;
 }
 
-function hasJsonAirBrowseMcp(filePath: string, rootKey: 'mcpServers' | 'servers' = 'mcpServers'): boolean {
+type JsonMcpRootKey = 'mcpServers' | 'servers' | 'context_servers';
+
+function hasJsonAirBrowseMcp(filePath: string, rootKey: JsonMcpRootKey = 'mcpServers'): boolean {
   const raw = readTextSafe(filePath);
   if (!raw) return false;
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const parsed = parseJsonc(raw) as Record<string, unknown>;
     const bucket = parsed?.[rootKey];
     if (bucket && typeof bucket === 'object' && !Array.isArray(bucket) && 'airbrowse' in bucket) {
       return true;
@@ -273,7 +421,7 @@ function upsertRulesFile(filePath: string, lang: ResolvedLang): { backupPath: st
 function upsertJsonMcp(
   filePath: string,
   spec: McpLaunchSpec,
-  options?: { rootKey?: 'mcpServers' | 'servers'; includeStdioType?: boolean }
+  options?: { rootKey?: JsonMcpRootKey; includeStdioType?: boolean }
 ): { backupPath: string | null } {
   const rootKey = options?.rootKey ?? 'mcpServers';
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -281,7 +429,7 @@ function upsertJsonMcp(
   let root: Record<string, unknown> = {};
   if (existing && existing.trim()) {
     try {
-      const parsed = JSON.parse(existing);
+      const parsed = parseJsonc(existing);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         root = parsed as Record<string, unknown>;
       }
@@ -429,11 +577,43 @@ function upsertCodexTomlMcp(filePath: string, spec: McpLaunchSpec): { backupPath
   return { backupPath };
 }
 
+function macAppExists(appBundleName: string, checkSystemApps: boolean, platform: NodeJS.Platform): boolean {
+  if (!checkSystemApps || platform !== 'darwin') return false;
+  return fs.existsSync(path.join('/Applications', appBundleName));
+}
+
+export function sortAgentsForDisplay(
+  agents: readonly AgentIntegrationStatus[],
+  lang: ResolvedLang
+): AgentIntegrationStatus[] {
+  const preferCn = lang === 'zh-CN';
+  return agents
+    .map((agent, index) => ({ agent, index }))
+    .sort((a, b) => {
+      const aLocal = a.agent.detected || a.agent.mcpInstalled ? 0 : 1;
+      const bLocal = b.agent.detected || b.agent.mcpInstalled ? 0 : 1;
+      if (aLocal !== bLocal) return aLocal - bLocal;
+
+      const aRegionRank = preferCn
+        ? (a.agent.region === 'cn' ? 0 : 1)
+        : (a.agent.region === 'global' ? 0 : 1);
+      const bRegionRank = preferCn
+        ? (b.agent.region === 'cn' ? 0 : 1)
+        : (b.agent.region === 'global' ? 0 : 1);
+      if (aRegionRank !== bRegionRank) return aRegionRank - bRegionRank;
+
+      return a.index - b.index;
+    })
+    .map((entry) => entry.agent);
+}
+
 export function inspectLocalAgents(
   homeDir: string = os.homedir(),
-  options?: { platform?: NodeJS.Platform; appData?: string }
+  options?: { platform?: NodeJS.Platform; appData?: string; xdgConfigHome?: string; checkSystemApps?: boolean }
 ): AgentIntegrationStatus[] {
-  const vsCodeUserDir = resolveVsCodeUserDir(homeDir, options?.platform, options?.appData);
+  const platform = options?.platform ?? process.platform;
+  const checkSystemApps = options?.checkSystemApps ?? (homeDir === os.homedir());
+  const vsCodeUserDir = resolveVsCodeUserDir(homeDir, platform, options?.appData);
 
   const claudeConfig = path.join(homeDir, '.claude.json');
   const claudeRules = path.join(homeDir, '.claude', 'CLAUDE.md');
@@ -445,10 +625,22 @@ export function inspectLocalAgents(
 
   const cursorConfig = path.join(homeDir, '.cursor', 'mcp.json');
 
+  const antigravityConfig = path.join(homeDir, '.gemini', 'config', 'mcp_config.json');
+  const antigravityDir = path.join(homeDir, '.gemini', 'antigravity');
+
   const windsurfDir = path.join(homeDir, '.codeium', 'windsurf');
   const windsurfConfig = path.join(windsurfDir, 'mcp_config.json');
   const windsurfRules = path.join(windsurfDir, 'memories', 'global_rules.md');
   const windsurfRulesInfo = inspectRulesStatus(windsurfRules, true);
+
+  const claudeDesktopDir = resolveClaudeDesktopConfigDir(homeDir, platform, options?.appData);
+  const claudeDesktopConfig = path.join(claudeDesktopDir, 'claude_desktop_config.json');
+
+  const kiroDir = path.join(homeDir, '.kiro');
+  const kiroConfig = path.join(kiroDir, 'settings', 'mcp.json');
+
+  const zedDir = resolveZedConfigDir(homeDir, platform, options?.appData, options?.xdgConfigHome);
+  const zedConfig = path.join(zedDir, 'settings.json');
 
   const clineDir = path.join(vsCodeUserDir, 'globalStorage', 'saoudrizwan.claude-dev');
   const clineConfig = path.join(clineDir, 'settings', 'cline_mcp_settings.json');
@@ -458,11 +650,31 @@ export function inspectLocalAgents(
 
   const vscodeMcpConfig = path.join(vsCodeUserDir, 'mcp.json');
 
+  const traeDir = path.join(homeDir, '.trae');
+  const traeConfig = path.join(traeDir, 'mcp.json');
+  const traeAppSupport = resolveAppSupportDir('Trae', homeDir, platform, options?.appData);
+
+  const qoderDir = path.join(homeDir, '.qoder');
+  const qoderConfig = path.join(qoderDir, 'settings.json');
+  const qoderAppSupport = resolveAppSupportDir('Qoder', homeDir, platform, options?.appData);
+
+  const codebuddyDir = path.join(homeDir, '.codebuddy');
+  const codebuddyCandidates = resolveCodeBuddyConfigCandidates(homeDir);
+  const codebuddyConfig = resolveCodeBuddyConfigPath(homeDir);
+
+  const lingmaDir = path.join(homeDir, '.lingma');
+  const lingmaConfig = path.join(lingmaDir, 'settings.json');
+
   return [
     {
       id: 'claude-code',
       name: 'Claude Code',
-      detected: commandExists('claude') || fs.existsSync(claudeConfig) || fs.existsSync(path.join(homeDir, '.claude')),
+      region: 'global',
+      category: 'cli',
+      detected:
+        (checkSystemApps && commandExists('claude')) ||
+        fs.existsSync(claudeConfig) ||
+        fs.existsSync(path.join(homeDir, '.claude')),
       mcpInstalled: hasJsonAirBrowseMcp(claudeConfig),
       rulesSupported: true,
       ...claudeRulesInfo,
@@ -472,7 +684,12 @@ export function inspectLocalAgents(
     {
       id: 'codex',
       name: 'Codex',
-      detected: commandExists('codex') || fs.existsSync(codexConfig) || fs.existsSync(path.join(homeDir, '.codex')),
+      region: 'global',
+      category: 'cli',
+      detected:
+        (checkSystemApps && commandExists('codex')) ||
+        fs.existsSync(codexConfig) ||
+        fs.existsSync(path.join(homeDir, '.codex')),
       mcpInstalled: hasTomlAirBrowseMcp(codexConfig),
       rulesSupported: true,
       ...codexRulesInfo,
@@ -482,7 +699,11 @@ export function inspectLocalAgents(
     {
       id: 'cursor',
       name: 'Cursor',
-      detected: fs.existsSync(path.join(homeDir, '.cursor')),
+      region: 'global',
+      category: 'ide',
+      detected:
+        fs.existsSync(path.join(homeDir, '.cursor')) ||
+        macAppExists('Cursor.app', checkSystemApps, platform),
       mcpInstalled: hasJsonAirBrowseMcp(cursorConfig),
       rulesSupported: false,
       rulesInstalled: false,
@@ -490,9 +711,30 @@ export function inspectLocalAgents(
       configPath: cursorConfig,
     },
     {
+      id: 'antigravity',
+      name: 'Google Antigravity',
+      region: 'global',
+      category: 'ide-cli',
+      detected:
+        fs.existsSync(antigravityConfig) ||
+        fs.existsSync(antigravityDir) ||
+        (checkSystemApps && commandExists('agy')) ||
+        macAppExists('Antigravity.app', checkSystemApps, platform),
+      mcpInstalled: hasJsonAirBrowseMcp(antigravityConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: antigravityConfig,
+    },
+    {
       id: 'windsurf',
       name: 'Windsurf',
-      detected: fs.existsSync(windsurfDir) || fs.existsSync(windsurfConfig),
+      region: 'global',
+      category: 'ide',
+      detected:
+        fs.existsSync(windsurfDir) ||
+        fs.existsSync(windsurfConfig) ||
+        macAppExists('Windsurf.app', checkSystemApps, platform),
       mcpInstalled: hasJsonAirBrowseMcp(windsurfConfig),
       rulesSupported: true,
       ...windsurfRulesInfo,
@@ -500,8 +742,69 @@ export function inspectLocalAgents(
       rulesPath: windsurfRules,
     },
     {
+      id: 'claude-desktop',
+      name: 'Claude Desktop',
+      region: 'global',
+      category: 'desktop',
+      detected:
+        fs.existsSync(claudeDesktopDir) ||
+        fs.existsSync(claudeDesktopConfig) ||
+        macAppExists('Claude.app', checkSystemApps, platform),
+      mcpInstalled: hasJsonAirBrowseMcp(claudeDesktopConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: claudeDesktopConfig,
+    },
+    {
+      id: 'kiro',
+      name: 'Kiro',
+      region: 'global',
+      category: 'ide-cli',
+      detected:
+        fs.existsSync(kiroDir) ||
+        fs.existsSync(kiroConfig) ||
+        (checkSystemApps && commandExists('kiro')) ||
+        macAppExists('Kiro.app', checkSystemApps, platform),
+      mcpInstalled: hasJsonAirBrowseMcp(kiroConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: kiroConfig,
+    },
+    {
+      id: 'zed',
+      name: 'Zed',
+      region: 'global',
+      category: 'ide',
+      detected:
+        fs.existsSync(zedDir) ||
+        fs.existsSync(zedConfig) ||
+        (checkSystemApps && commandExists('zed')) ||
+        macAppExists('Zed.app', checkSystemApps, platform),
+      mcpInstalled: hasJsonAirBrowseMcp(zedConfig, 'context_servers'),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: zedConfig,
+    },
+    {
+      id: 'vscode-copilot',
+      name: 'VS Code Copilot',
+      region: 'global',
+      category: 'ide',
+      detected: (checkSystemApps && commandExists('code')) || fs.existsSync(vsCodeUserDir),
+      mcpInstalled: hasJsonAirBrowseMcp(vscodeMcpConfig, 'servers'),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: vscodeMcpConfig,
+    },
+    {
       id: 'cline',
       name: 'Cline (VS Code)',
+      region: 'global',
+      category: 'ide',
       detected: fs.existsSync(clineDir) || fs.existsSync(clineConfig),
       mcpInstalled: hasJsonAirBrowseMcp(clineConfig),
       rulesSupported: false,
@@ -512,6 +815,8 @@ export function inspectLocalAgents(
     {
       id: 'roo-code',
       name: 'Roo Code (VS Code)',
+      region: 'global',
+      category: 'ide',
       detected: fs.existsSync(rooDir) || fs.existsSync(rooConfig),
       mcpInstalled: hasJsonAirBrowseMcp(rooConfig),
       rulesSupported: false,
@@ -520,14 +825,65 @@ export function inspectLocalAgents(
       configPath: rooConfig,
     },
     {
-      id: 'vscode-copilot',
-      name: 'VS Code Copilot',
-      detected: commandExists('code') || fs.existsSync(vsCodeUserDir),
-      mcpInstalled: hasJsonAirBrowseMcp(vscodeMcpConfig, 'servers'),
+      id: 'trae',
+      name: 'TRAE',
+      region: 'cn',
+      category: 'ide',
+      detected:
+        fs.existsSync(traeDir) ||
+        fs.existsSync(traeConfig) ||
+        fs.existsSync(traeAppSupport) ||
+        macAppExists('Trae.app', checkSystemApps, platform),
+      mcpInstalled: hasJsonAirBrowseMcp(traeConfig),
       rulesSupported: false,
       rulesInstalled: false,
       rulesStatus: 'unsupported',
-      configPath: vscodeMcpConfig,
+      configPath: traeConfig,
+    },
+    {
+      id: 'qoder',
+      name: 'Qoder',
+      region: 'cn',
+      category: 'ide-cli',
+      detected:
+        fs.existsSync(qoderDir) ||
+        fs.existsSync(qoderConfig) ||
+        fs.existsSync(qoderAppSupport) ||
+        (checkSystemApps && commandExists('qoder')) ||
+        macAppExists('Qoder.app', checkSystemApps, platform),
+      mcpInstalled: hasJsonAirBrowseMcp(qoderConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: qoderConfig,
+    },
+    {
+      id: 'codebuddy',
+      name: 'CodeBuddy / WorkBuddy',
+      region: 'cn',
+      category: 'ide-cli',
+      detected:
+        fs.existsSync(codebuddyDir) ||
+        fs.existsSync(path.join(homeDir, '.codebuddy.json')) ||
+        (checkSystemApps && commandExists('codebuddy')),
+      mcpInstalled: codebuddyCandidates.some((candidate) => hasJsonAirBrowseMcp(candidate)),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: codebuddyConfig,
+    },
+    {
+      id: 'lingma',
+      name: 'Lingma (Qoder CN)',
+      nameZh: '通义灵码',
+      region: 'cn',
+      category: 'ide',
+      detected: fs.existsSync(lingmaDir) || fs.existsSync(lingmaConfig),
+      mcpInstalled: hasJsonAirBrowseMcp(lingmaConfig),
+      rulesSupported: false,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath: lingmaConfig,
     },
   ];
 }
@@ -540,12 +896,14 @@ export function installAgentIntegration(options: {
   launchSpec?: McpLaunchSpec;
   platform?: NodeJS.Platform;
   appData?: string;
+  xdgConfigHome?: string;
 }): AgentInstallResult {
   const homeDir = options.homeDir ?? os.homedir();
+  const platform = options.platform ?? process.platform;
   const lang: ResolvedLang = options.lang ?? 'en';
   const includeRules = options.includeRules !== false;
-  const launchSpec = options.launchSpec ?? resolveMcpLaunchSpec({ platform: options.platform });
-  const vsCodeUserDir = resolveVsCodeUserDir(homeDir, options.platform, options.appData);
+  const launchSpec = options.launchSpec ?? resolveMcpLaunchSpec({ platform });
+  const vsCodeUserDir = resolveVsCodeUserDir(homeDir, platform, options.appData);
   const backupPaths: string[] = [];
 
   if (options.agent === 'claude-code') {
@@ -608,6 +966,124 @@ export function installAgentIntegration(options: {
       rulesStatus: rulesInfo.rulesStatus,
       configPath,
       rulesPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'antigravity') {
+    const configPath = path.join(homeDir, '.gemini', 'config', 'mcp_config.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'antigravity',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'claude-desktop') {
+    const configPath = path.join(
+      resolveClaudeDesktopConfigDir(homeDir, platform, options.appData),
+      'claude_desktop_config.json'
+    );
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'claude-desktop',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'kiro') {
+    const configPath = path.join(homeDir, '.kiro', 'settings', 'mcp.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'kiro',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'zed') {
+    const configPath = path.join(
+      resolveZedConfigDir(homeDir, platform, options.appData, options.xdgConfigHome),
+      'settings.json'
+    );
+    const mcpRes = upsertJsonMcp(configPath, launchSpec, { rootKey: 'context_servers' });
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'zed',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'trae') {
+    const configPath = path.join(homeDir, '.trae', 'mcp.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'trae',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'qoder') {
+    const configPath = path.join(homeDir, '.qoder', 'settings.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'qoder',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'codebuddy') {
+    const configPath = resolveCodeBuddyConfigPath(homeDir);
+    const mcpRes = upsertJsonMcp(configPath, launchSpec, { includeStdioType: true });
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'codebuddy',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
+      backupPaths,
+    };
+  }
+
+  if (options.agent === 'lingma') {
+    const configPath = path.join(homeDir, '.lingma', 'settings.json');
+    const mcpRes = upsertJsonMcp(configPath, launchSpec);
+    if (mcpRes.backupPath) backupPaths.push(mcpRes.backupPath);
+    return {
+      agent: 'lingma',
+      mcpInstalled: true,
+      rulesInstalled: false,
+      rulesStatus: 'unsupported',
+      configPath,
       backupPaths,
     };
   }

@@ -17,6 +17,7 @@ export function buildDashboardHtml(options: {
   nodeVersion?: string;
   links?: { zhSite: string; enSite: string; githubOrg: string; githubRepo: string; xUrl: string };
   releaseNotes?: ReleaseNotesPayload | null;
+  autoShowWhatsNew?: boolean;
 }): string {
   const safeToken = JSON.stringify(options.token);
   const safeLang = JSON.stringify(options.initialLang);
@@ -47,7 +48,11 @@ export function buildDashboardHtml(options: {
     DASHBOARD_SCRIPT_CHARTS,
     buildScriptViews({ safeProductsJson, safeLinksJson, safeVersion, safeNodeVersion }),
     DASHBOARD_SCRIPT_SHARE_CARD,
-    buildScriptBootstrap({ safeVersion, safeReleaseNotesJson }),
+    buildScriptBootstrap({
+      safeVersion,
+      safeReleaseNotesJson,
+      autoShowWhatsNew: Boolean(options.autoShowWhatsNew),
+    }),
     DASHBOARD_SCRIPT_REDESIGN,
     '  </script>',
     '</body>',

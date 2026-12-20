@@ -553,6 +553,15 @@ export class ExtensionPage {
     return this.currentUrl;
   }
 
+  getCachedTitle(): string {
+    return this.currentTitle;
+  }
+
+  updateMetadata(url: string, title?: string): void {
+    if (url) this.currentUrl = url;
+    if (typeof title === 'string') this.currentTitle = title;
+  }
+
   async title(): Promise<string> {
     try {
       await this.refreshUrl();

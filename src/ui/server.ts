@@ -174,6 +174,77 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
   res.end(JSON.stringify(body));
 }
 
+export interface UiPersistedState {
+  lastSeenVersion?: string;
+}
+
+export function getUiStatePath(homeDir: string): string {
+  return path.join(homeDir, 'ui-state.json');
+}
+
+export function readUiState(homeDir: string): UiPersistedState {
+  const filePath = getUiStatePath(homeDir);
+  try {
+    if (!fs.existsSync(filePath)) return {};
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+    return {
+      lastSeenVersion:
+        typeof raw.lastSeenVersion === 'string' && raw.lastSeenVersion.trim()
+          ? raw.lastSeenVersion.trim()
+          : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function writeUiState(homeDir: string, patch: UiPersistedState): UiPersistedState {
+  const current = readUiState(homeDir);
+  const next: UiPersistedState = { ...current, ...patch };
+  fs.mkdirSync(homeDir, { recursive: true, mode: 0o700 });
+  const filePath = getUiStatePath(homeDir);
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  fs.writeFileSync(tmpPath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  fs.renameSync(tmpPath, filePath);
+  return next;
+}
+
+export function resolveAutoShowWhatsNew(params: {
+  homeDir: string;
+  metricsPath: string;
+  currentVersion: string;
+  hasReleaseNotes: boolean;
+}): boolean {
+  const state = readUiState(params.homeDir);
+  const lastSeen = state.lastSeenVersion ?? '';
+  if (!lastSeen) {
+    const hasExistingUserData =
+      fs.existsSync(path.join(params.homeDir, 'config.json')) ||
+      fs.existsSync(params.metricsPath);
+    if (!hasExistingUserData || !params.hasReleaseNotes) {
+      try {
+        writeUiState(params.homeDir, { lastSeenVersion: params.currentVersion });
+      } catch {
+        // Non-fatal: fail open without blocking UI startup
+      }
+      return false;
+    }
+    return true;
+  }
+  if (lastSeen !== params.currentVersion) {
+    if (!params.hasReleaseNotes) {
+      try {
+        writeUiState(params.homeDir, { lastSeenVersion: params.currentVersion });
+      } catch {
+        // Non-fatal
+      }
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 export async function startUiServer(options: {
   lang: ResolvedLang;
   openBrowser?: boolean;
@@ -213,14 +284,29 @@ export async function startUiServer(options: {
   }
 
   const releaseNotes = loadBundledReleaseNotes(pkgRoot, version);
-  const html = buildDashboardHtml({
-    token,
-    initialLang: options.lang,
-    version,
-    nodeVersion: process.version,
-    links: { zhSite, enSite, githubOrg, githubRepo, xUrl },
-    releaseNotes,
+  const startupConfig = loadConfig();
+  const hasReleaseNotes = Boolean(
+    releaseNotes &&
+      ((Array.isArray(releaseNotes.zh) && releaseNotes.zh.length > 0) ||
+        (Array.isArray(releaseNotes.en) && releaseNotes.en.length > 0))
+  );
+  let autoShowWhatsNew = resolveAutoShowWhatsNew({
+    homeDir: startupConfig.homeDir,
+    metricsPath: startupConfig.metricsPath,
+    currentVersion: version,
+    hasReleaseNotes,
   });
+  const buildHtml = () =>
+    buildDashboardHtml({
+      token,
+      initialLang: options.lang,
+      version,
+      nodeVersion: process.version,
+      links: { zhSite, enSite, githubOrg, githubRepo, xUrl },
+      releaseNotes,
+      autoShowWhatsNew,
+    });
+  let html = buildHtml();
   const socialAssets: Record<string, { file: string; mime: string }> = {
     '/assets/social/wechat-service-danbohu.jpg': { file: path.join(pkgRoot, 'assets', 'social', 'wechat-service-danbohu.jpg'), mime: 'image/jpeg' },
     '/assets/social/weibo-danbohu.png': { file: path.join(pkgRoot, 'assets', 'social', 'weibo-danbohu.png'), mime: 'image/png' },
@@ -615,6 +701,22 @@ export async function startUiServer(options: {
 
         if (req.method === 'GET' && pathname === '/api/release-notes') {
           sendJson(res, 200, { version, notes: releaseNotes });
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/ui/whats-new-seen') {
+          const body = await readJsonBody(req);
+          const seenVersion =
+            typeof body.version === 'string' && body.version.trim()
+              ? body.version.trim()
+              : version;
+          const config = loadConfig();
+          writeUiState(config.homeDir, { lastSeenVersion: seenVersion });
+          if (seenVersion === version && autoShowWhatsNew) {
+            autoShowWhatsNew = false;
+            html = buildHtml();
+          }
+          sendJson(res, 200, { ok: true, lastSeenVersion: seenVersion });
           return;
         }
 

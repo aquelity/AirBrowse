@@ -30,6 +30,8 @@
 
     document.getElementById('lbl-allow-ai').textContent = L.allowAiTitle;
     document.getElementById('lbl-allow-ai-sub').textContent = L.allowAiSub;
+    document.getElementById('lbl-open-bg').textContent = L.openBgTitle;
+    document.getElementById('lbl-open-bg-sub').textContent = L.openBgSub;
     document.getElementById('lbl-protect-title').textContent = L.protectTitle;
     document.getElementById('inp-protect-domain').placeholder = L.protectInputPlaceholder;
     document.getElementById('btn-add-protect-domain').textContent = L.protectBtnAdd;
@@ -234,6 +236,7 @@
       document.getElementById('inp-port').value = String(currentState.settings.port || 19384);
       document.getElementById('inp-token').value = currentState.settings.token || '';
       document.getElementById('inp-allow-ai').checked = currentState.settings.allowAiControl !== false;
+      document.getElementById('inp-open-bg').checked = currentState.settings.openInBackground !== false;
     }
     document.getElementById('btn-lang-zh').classList.toggle('active', currentLang === 'zh-CN');
     document.getElementById('btn-lang-en').classList.toggle('active', currentLang === 'en');
@@ -253,6 +256,12 @@
       tabBtn.textContent = L.btnDetachTab;
       tabNote.textContent = L.currentTabManaged;
       tabNote.classList.remove('hidden');
+    } else if (activeTab && activeTab.attachable && !activeTab.protectedDomain) {
+      tabWrap.classList.remove('hidden');
+      tabBtn.disabled = false;
+      tabBtn.className = 'btn btn-full';
+      tabBtn.textContent = L.btnAttachTab;
+      tabNote.classList.add('hidden');
     } else {
       tabWrap.classList.add('hidden');
       tabNote.classList.add('hidden');
@@ -354,6 +363,15 @@
 
   document.getElementById('inp-allow-ai').addEventListener('change', async (e) => {
     await sendMsg({ action: 'setAllowAiControl', allowAiControl: e.target.checked });
+    await refreshAll();
+  });
+
+  document.getElementById('inp-open-bg').addEventListener('change', async (e) => {
+    await sendMsg({
+      action: 'setSettings',
+      patch: { openInBackground: e.target.checked },
+      reconnect: false,
+    });
     await refreshAll();
   });
 

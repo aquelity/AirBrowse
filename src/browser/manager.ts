@@ -341,7 +341,6 @@ export class BrowserSessionManager {
       `--remote-debugging-port=${debugPort}`,
       '--no-first-run',
       '--no-default-browser-check',
-      '--disable-blink-features=AutomationControlled',
       '--window-size=1280,800',
       ...(headless ? ['--headless=new'] : []),
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
@@ -597,7 +596,6 @@ export class BrowserSessionManager {
       args: [
         '--no-first-run',
         '--no-default-browser-check',
-        '--disable-blink-features=AutomationControlled',
         ...(debugPort ? [`--remote-debugging-port=${debugPort}`] : []),
       ],
     };
@@ -891,7 +889,7 @@ export class BrowserSessionManager {
       } else {
         const opened = await client.sendCommand<{ tabId: number; url: string; title?: string }>(
           'openTab',
-          { url: options.url, active: true, timeoutMs },
+          { url: options.url, timeoutMs },
           timeoutMs + 3000
         );
         if (!opened || !Number.isInteger(opened.tabId)) {
@@ -915,6 +913,12 @@ export class BrowserSessionManager {
       const title = await state.page.title().catch(() => '');
       const url = state.page.url();
       const isLoginSuspected = await this.detectLoginPage(state.page, url, title);
+      if (isLoginSuspected) {
+        const maybeExt = state.page as unknown as ExtensionPage;
+        if (typeof maybeExt.tabId === 'number') {
+          void client.sendCommand('activateTab', { tabId: maybeExt.tabId, focusWindow: false }).catch(() => {});
+        }
+      }
       return {
         pageId: state.pageId,
         title,
@@ -1077,7 +1081,24 @@ export class BrowserSessionManager {
           const { client, status } = await this.ensureExtensionBridge(config, false);
           this.isExtensionSession = true;
           this.activeBrowserLabel = 'AirBrowse Companion (Extension)';
-          const liveTabIds = new Set(status.managedTabs.map((t) => t.tabId));
+          const listed = await client
+            .sendCommand<{
+              managedTabs?: Array<{ tabId: number; title: string; url: string }>;
+              availableTabs?: Array<{
+                tabId: number;
+                title: string;
+                url: string;
+                active?: boolean;
+                attached?: boolean;
+              }>;
+            }>('listTabs', {}, 2500)
+            .catch(() => null);
+          const tabsFromExtension = Array.isArray(listed?.availableTabs)
+            ? listed.availableTabs
+            : Array.isArray(listed?.managedTabs)
+              ? listed.managedTabs
+              : status.managedTabs;
+          const liveTabIds = new Set(tabsFromExtension.map((t) => t.tabId));
           for (const [tabId, st] of Array.from(this.extensionPagesByTabId.entries())) {
             if (!liveTabIds.has(tabId)) {
               this.extensionPagesByTabId.delete(tabId);
@@ -1085,8 +1106,14 @@ export class BrowserSessionManager {
               if (this.activePageId === st.pageId) this.activePageId = null;
             }
           }
-          for (const tab of status.managedTabs) {
-            if (!this.extensionPagesByTabId.has(tab.tabId)) {
+          for (const tab of tabsFromExtension) {
+            const existingState = this.extensionPagesByTabId.get(tab.tabId);
+            if (existingState) {
+              const maybeExt = existingState.page as unknown as ExtensionPage;
+              if (typeof maybeExt.updateMetadata === 'function') {
+                maybeExt.updateMetadata(tab.url, tab.title);
+              }
+            } else {
               const extPage = new ExtensionPage(client, {
                 tabId: tab.tabId,
                 url: tab.url,
@@ -1108,7 +1135,11 @@ export class BrowserSessionManager {
     this.pruneClosedPages();
     const pages: ManagedPageInfo[] = [];
     for (const state of this.pages.values()) {
-      const title = await state.page.title().catch(() => '');
+      const maybeExt = state.page as unknown as ExtensionPage;
+      const title =
+        this.isExtensionSession && typeof maybeExt.getCachedTitle === 'function'
+          ? maybeExt.getCachedTitle()
+          : await state.page.title().catch(() => '');
       pages.push({
         pageId: state.pageId,
         title,
@@ -1133,10 +1164,6 @@ export class BrowserSessionManager {
   selectPage(pageId: string): ManagedPageInfo {
     const state = this.getPageState(pageId);
     this.activePageId = state.pageId;
-    const maybeExt = state.page as unknown as ExtensionPage;
-    if (this.isExtensionSession && typeof maybeExt.tabId === 'number' && this.extensionClient) {
-      void this.extensionClient.sendCommand('activateTab', { tabId: maybeExt.tabId }).catch(() => {});
-    }
     return {
       pageId: state.pageId,
       title: '',

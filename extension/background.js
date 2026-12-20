@@ -6,6 +6,7 @@ let settings = {
   token: '',
   lang: '',
   allowAiControl: true,
+  openInBackground: true,
   blockedDomains: [],
 };
 
@@ -221,6 +222,7 @@ function pushStateToBridge() {
     type: 'state_update',
     extensionVersion: EXTENSION_VERSION,
     allowAiControl: settings.allowAiControl,
+    openInBackground: settings.openInBackground,
     managedTabs: serializeManagedTabs(),
     protectedDomainCount: settings.blockedDomains.length,
   });
@@ -233,6 +235,7 @@ async function loadSettings() {
     'bridgeToken',
     'lang',
     'allowAiControl',
+    'openInBackground',
     'blockedDomains',
   ]);
   const parsedPort = Number(stored.bridgePort);
@@ -241,6 +244,7 @@ async function loadSettings() {
     token: typeof stored.bridgeToken === 'string' ? stored.bridgeToken : '',
     lang: typeof stored.lang === 'string' ? stored.lang : '',
     allowAiControl: stored.allowAiControl !== false,
+    openInBackground: stored.openInBackground !== false,
     blockedDomains: normalizeDomainList(stored.blockedDomains),
   };
   return settings;
@@ -255,6 +259,7 @@ async function saveSettings(patch) {
   if (typeof patch.token === 'string') next.token = patch.token.trim();
   if (typeof patch.lang === 'string') next.lang = patch.lang;
   if (typeof patch.allowAiControl === 'boolean') next.allowAiControl = patch.allowAiControl;
+  if (typeof patch.openInBackground === 'boolean') next.openInBackground = patch.openInBackground;
   if (Array.isArray(patch.blockedDomains)) {
     next.blockedDomains = normalizeDomainList(patch.blockedDomains);
   }
@@ -265,6 +270,7 @@ async function saveSettings(patch) {
     bridgeToken: settings.token,
     lang: settings.lang,
     allowAiControl: settings.allowAiControl,
+    openInBackground: settings.openInBackground,
     blockedDomains: settings.blockedDomains,
   });
   pushStateToBridge();
@@ -291,6 +297,9 @@ async function attachTab(tabId) {
   }
   if (!managedTabs.has(tabId)) {
     await chrome.debugger.attach({ tabId }, '1.3');
+    await chrome.debugger
+      .sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true })
+      .catch(() => {});
     managedTabs.set(tabId, {
       tabId,
       title: tab.title || '',
@@ -357,14 +366,38 @@ function waitForTabLoad(tabId, timeoutMs = 15000) {
   });
 }
 
+async function queryDiscoverableTabs() {
+  if (!settings.allowAiControl) {
+    return serializeManagedTabs().map((t) => ({ ...t, active: false, attached: true }));
+  }
+  const allTabs = await chrome.tabs.query({});
+  const result = [];
+  for (const tab of allTabs) {
+    if (tab.id === undefined) continue;
+    const effectiveUrl = tab.url || tab.pendingUrl || '';
+    if (!isAttachableUrl(effectiveUrl)) continue;
+    if (isUrlProtected(effectiveUrl, settings.blockedDomains)) continue;
+    result.push({
+      tabId: tab.id,
+      title: tab.title || '',
+      url: effectiveUrl,
+      active: Boolean(tab.active),
+      attached: managedTabs.has(tab.id),
+    });
+  }
+  return result;
+}
+
 async function handleBridgeCommand(msg) {
   const { id, method, params = {} } = msg;
   try {
     let result;
     if (method === 'listTabs') {
+      const availableTabs = await queryDiscoverableTabs();
       result = {
         allowAiControl: settings.allowAiControl,
         managedTabs: serializeManagedTabs(),
+        availableTabs,
         protectedDomainCount: settings.blockedDomains.length,
       };
     } else if (method === 'attachTab') {
@@ -388,7 +421,8 @@ async function handleBridgeCommand(msg) {
         throw new Error(`Protected domain (${blockedMatch}): AI cannot open or control this site.`);
       }
       const timeoutMs = typeof params.timeoutMs === 'number' ? params.timeoutMs : 15000;
-      const created = await chrome.tabs.create({ url, active: params.active !== false });
+      const shouldActivate = typeof params.active === 'boolean' ? params.active : !settings.openInBackground;
+      const created = await chrome.tabs.create({ url, active: shouldActivate });
       if (created.id === undefined) {
         throw new Error('Failed to create browser tab');
       }
@@ -463,7 +497,7 @@ async function handleBridgeCommand(msg) {
       const targetTabId = Number(params.tabId);
       if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
       const tab = await chrome.tabs.update(targetTabId, { active: true });
-      if (tab && tab.windowId !== undefined) {
+      if (params.focusWindow === true && tab && tab.windowId !== undefined) {
         await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
       }
       result = { tabId: targetTabId, active: true };
@@ -492,11 +526,35 @@ async function handleBridgeCommand(msg) {
         }
         await attachTab(targetTabId);
       }
-      result = await chrome.debugger.sendCommand(
-        { tabId: targetTabId },
-        cdpMethod,
-        params.params || {}
-      );
+      if (cdpMethod === 'Page.captureScreenshot') {
+        let prevActiveTabId = null;
+        try {
+          const targetTab = await chrome.tabs.get(targetTabId).catch(() => null);
+          if (targetTab && !targetTab.active && targetTab.windowId !== undefined) {
+            const [prevActive] = await chrome.tabs.query({ active: true, windowId: targetTab.windowId });
+            if (prevActive && prevActive.id !== undefined && prevActive.id !== targetTabId) {
+              prevActiveTabId = prevActive.id;
+            }
+            await chrome.tabs.update(targetTabId, { active: true }).catch(() => {});
+            await new Promise((resolve) => setTimeout(resolve, 60));
+          }
+          result = await chrome.debugger.sendCommand(
+            { tabId: targetTabId },
+            cdpMethod,
+            params.params || {}
+          );
+        } finally {
+          if (prevActiveTabId !== null) {
+            await chrome.tabs.update(prevActiveTabId, { active: true }).catch(() => {});
+          }
+        }
+      } else {
+        result = await chrome.debugger.sendCommand(
+          { tabId: targetTabId },
+          cdpMethod,
+          params.params || {}
+        );
+      }
     } else if (method === 'setAllowAiControl') {
       await saveSettings({ allowAiControl: Boolean(params.allowAiControl) });
       result = { allowAiControl: settings.allowAiControl };
@@ -773,13 +831,24 @@ async function fetchTodayStats() {
   }
 }
 
-async function openLocalConsole() {
+async function openLocalConsole(tab) {
   if (!consoleUrl) {
     await probeBridgeHealth();
   }
   if (consoleUrl) {
-    await chrome.tabs.create({ url: consoleUrl });
-    return { ok: true, url: consoleUrl };
+    let targetUrl = consoleUrl;
+    if (typeof tab === 'string' && tab.trim()) {
+      try {
+        const parsed = new URL(consoleUrl);
+        parsed.searchParams.set('tab', tab.trim());
+        targetUrl = parsed.toString();
+      } catch {
+        const sep = consoleUrl.includes('?') ? '&' : '?';
+        targetUrl = `${consoleUrl}${sep}tab=${encodeURIComponent(tab.trim())}`;
+      }
+    }
+    await chrome.tabs.create({ url: targetUrl });
+    return { ok: true, url: targetUrl };
   }
   return { ok: false };
 }
@@ -817,10 +886,31 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   }
 });
 
+function detectBrowserDefaultLang() {
+  let raw = '';
+  try {
+    if (chrome.i18n && typeof chrome.i18n.getUILanguage === 'function') {
+      raw = chrome.i18n.getUILanguage() || '';
+    }
+  } catch {
+    // Ignore and fall back
+  }
+  if (!raw && typeof navigator !== 'undefined') {
+    raw = navigator.language || (Array.isArray(navigator.languages) && navigator.languages[0]) || '';
+  }
+  return String(raw || 'en').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+}
+
 // Only auto-open onboarding.html on fresh install (not on updates)
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install') {
-    chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
+    void (async () => {
+      await loadSettings();
+      if (!settings.lang) {
+        await saveSettings({ lang: detectBrowserDefaultLang() });
+      }
+      await chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
+    })();
   }
 });
 
@@ -1006,7 +1096,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     }
 
     if (action === 'openConsole') {
-      const res = await openLocalConsole();
+      const res = await openLocalConsole(msg && msg.tab);
       sendResponse(res);
       return;
     }

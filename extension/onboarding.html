@@ -23,13 +23,14 @@
     </header>
 
     <main>
-      <!-- Always-Visible Product Overview Hero -->
-      <section class="card onb-hero">
-        <span class="badge badge-amber" id="hero-status-badge"></span>
+      <!-- Compact Hero: Status + 1-line summary + 3-node architecture -->
+      <section class="card onb-hero onb-hero-compact">
+        <div class="onb-hero-top">
+          <span class="badge badge-amber" id="hero-status-badge"></span>
+        </div>
         <h1 id="hero-title"></h1>
         <p id="hero-subtitle"></p>
 
-        <!-- Compact 3-Step Architecture Flow -->
         <div class="how-strip">
           <div class="how-label" id="how-title"></div>
           <div class="how-grid">
@@ -49,56 +50,56 @@
             </div>
           </div>
         </div>
-
-        <div class="value-grid">
-          <div class="value-item">
-            <h3 id="val1-title"></h3>
-            <p id="val1-desc"></p>
-          </div>
-          <div class="value-item">
-            <h3 id="val2-title"></h3>
-            <p id="val2-desc"></p>
-          </div>
-          <div class="value-item">
-            <h3 id="val3-title"></h3>
-            <p id="val3-desc"></p>
-          </div>
-        </div>
       </section>
 
-      <!-- Branch A: Local AirBrowse NOT detected (Setup Steps) -->
-      <section class="steps-list hidden" id="steps-disconnected" style="margin-top:14px;">
-        <div class="card step-card">
+      <!-- Unified 3-Step Quickstart Checklist -->
+      <section class="steps-list" style="margin-top:14px;">
+        <!-- Step 1: Start local AirBrowse service (auto-collapses with green check when connected) -->
+        <div class="card step-card" id="step1-card">
           <div class="step-head">
             <div class="step-title-wrap">
-              <span class="step-num">1</span>
+              <span class="step-num" id="step1-num">1</span>
               <span class="step-title" id="step1-title"></span>
             </div>
+            <span class="badge badge-amber" id="step1-badge"></span>
           </div>
-          <p class="step-desc" id="step1-desc"></p>
-          <div class="cmd-box" style="margin-bottom:0;padding:10px 14px;font-size:13px;">
-            <code>npx -y @aquelity/airbrowse@latest start</code>
-            <button class="btn btn-primary" id="btn-onb-copy" type="button"></button>
+
+          <div id="step1-body-offline" class="step-body-stack">
+            <p class="step-desc" id="step1-desc"></p>
+            <div class="cmd-box" style="margin-bottom:0;padding:10px 14px;font-size:13px;">
+              <code>npx -y @aquelity/airbrowse@latest start</code>
+              <button class="btn btn-primary" id="btn-onb-copy" type="button"></button>
+            </div>
+            <div class="heartbeat-row">
+              <div class="heartbeat-left">
+                <span class="status-dot warn" id="step1-dot"></span>
+                <span id="step1-status"></span>
+              </div>
+              <button class="btn" id="btn-check-now" type="button"></button>
+            </div>
           </div>
+
+          <p class="step-done-note hidden" id="step1-done-note"></p>
         </div>
 
+        <!-- Step 2: One-click install to AI clients (MCP) -->
         <div class="card step-card" id="step2-card">
           <div class="step-head">
             <div class="step-title-wrap">
               <span class="step-num">2</span>
               <span class="step-title" id="step2-title"></span>
             </div>
+            <span class="badge badge-slate" id="step2-badge"></span>
           </div>
-          <div class="heartbeat-row">
-            <div class="heartbeat-left">
-              <span class="status-dot warn" id="step2-dot"></span>
-              <span id="step2-status"></span>
-            </div>
-            <button class="btn" id="btn-check-now" type="button"></button>
+          <p class="step-desc" id="step2-desc"></p>
+          <div class="step-action-row">
+            <button class="btn btn-primary" id="btn-open-mcp-setup" type="button"></button>
+            <span class="step-note" id="step2-note"></span>
           </div>
         </div>
 
-        <div class="card step-card">
+        <!-- Step 3: Try your first prompt (2 copyable scenarios) -->
+        <div class="card step-card" id="step3-card">
           <div class="step-head">
             <div class="step-title-wrap">
               <span class="step-num">3</span>
@@ -106,22 +107,43 @@
             </div>
           </div>
           <p class="step-desc" id="step3-desc"></p>
+
+          <div class="prompt-list">
+            <div class="prompt-card">
+              <div class="prompt-card-head">
+                <span class="prompt-tag" id="prompt1-tag"></span>
+                <button class="btn prompt-copy-btn" id="btn-copy-prompt-1" type="button"></button>
+              </div>
+              <div class="prompt-text" id="prompt1-text"></div>
+              <div class="prompt-hint" id="prompt1-hint"></div>
+            </div>
+
+            <div class="prompt-card">
+              <div class="prompt-card-head">
+                <span class="prompt-tag" id="prompt2-tag"></span>
+                <button class="btn prompt-copy-btn" id="btn-copy-prompt-2" type="button"></button>
+              </div>
+              <div class="prompt-text" id="prompt2-text"></div>
+              <div class="prompt-hint" id="prompt2-hint"></div>
+            </div>
+          </div>
         </div>
       </section>
 
-      <!-- Branch B: Local AirBrowse DETECTED (Usage Guide & Quick Actions) -->
-      <section class="steps-list hidden" id="steps-connected" style="margin-top:14px;">
-        <div class="card step-card is-done">
-          <div class="step-title" id="quick1-title"></div>
-          <p class="step-desc" id="quick1-desc"></p>
+      <!-- Compact Footer Tips Strip -->
+      <section class="card onb-tips-bar" style="margin-top:14px;">
+        <div class="onb-tips-grid">
+          <div class="onb-tip-item">
+            <strong id="tip-pin-title"></strong>
+            <span id="tip-pin-desc"></span>
+          </div>
+          <div class="onb-tip-item">
+            <strong id="tip-protect-title"></strong>
+            <span id="tip-protect-desc"></span>
+          </div>
         </div>
-        <div class="card step-card is-done">
-          <div class="step-title" id="quick2-title"></div>
-          <p class="step-desc" id="quick2-desc"></p>
-        </div>
-        <div class="onb-cta-row">
-          <a class="btn onb-github-link" id="btn-exist-github" href="https://github.com/aquelity/AirBrowse" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-          <button class="btn btn-primary" id="btn-back-console" type="button" style="padding:10px 18px;font-size:13.5px;"></button>
+        <div class="onb-tips-actions">
+          <button class="btn" id="btn-back-console" type="button"></button>
         </div>
       </section>
     </main>

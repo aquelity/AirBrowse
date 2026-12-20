@@ -2574,8 +2574,8 @@ html[data-theme=dark]{--ln-edge:#23746c}
 #agent-install-list .agent-row:hover,#agent-install-list .agent-row:focus-within{border-color:var(--base-bar);background:var(--inset-bg)}
 #agent-install-list .ab-brand{width:44px;height:44px;border-radius:11px;background:var(--inset-bg);padding:6px;color:var(--ink)}
 #agent-install-list .ab-codex{padding:4px;background:transparent}
-#agent-install-list .ab-claude-code{background:color-mix(in srgb,var(--amber-soft) 60%,var(--paper))}
-html[data-theme=dark] #agent-install-list :is(.ab-windsurf,.ab-cursor,.ab-cline,.ab-roo-code,.ab-vscode-copilot) img{filter:invert(1)}
+#agent-install-list .ab-claude-code,#agent-install-list .ab-claude-desktop{background:color-mix(in srgb,var(--amber-soft) 60%,var(--paper))}
+html[data-theme=dark] #agent-install-list :is(.ab-windsurf,.ab-cursor,.ab-cline,.ab-roo-code,.ab-vscode-copilot,.ab-zed) img{filter:invert(1)}
 #agent-install-list .agent-info{grid-column:2;gap:6px}
 #agent-install-list .agent-name-row{display:flex;gap:5px 7px;font-size:15px;flex-wrap:wrap;align-items:center}
 #agent-install-list .agent-name-row>span:first-child{margin-right:3px;white-space:nowrap}

@@ -915,15 +915,15 @@ body.popup-body {
 /* ================= ONBOARDING PAGE ================= */
 body.onboarding-body {
   min-height: 100vh;
-  padding: 28px 20px 56px;
+  padding: 24px 20px 48px;
 }
 
 .onb-container {
-  max-width: 760px;
+  max-width: 780px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .onb-topbar {
@@ -937,45 +937,22 @@ body.onboarding-body {
   padding: 26px 28px;
 }
 
+.onb-hero-compact {
+  padding: 20px 24px;
+}
+
 .onb-hero h1 {
-  margin: 12px 0 8px;
-  font-size: 24px;
+  margin: 10px 0 6px;
+  font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
 .onb-hero p {
   margin: 0;
-  font-size: 14px;
+  font-size: 13.5px;
   color: var(--muted);
-  line-height: 1.6;
-}
-
-.value-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.value-item {
-  background: var(--inset-bg);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-  border-radius: var(--r-md);
-  padding: 13px 14px;
-}
-
-.value-item h3 {
-  margin: 0 0 4px;
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.value-item p {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .steps-list {
@@ -992,7 +969,124 @@ body.onboarding-body {
 }
 
 .step-card.is-done {
-  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--emerald);
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(16, 185, 129, 0.35);
+}
+
+.step-card.is-active {
+  box-shadow: var(--shadow), inset 0 0 0 1.5px var(--accent);
+}
+
+.step-body-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.step-done-note {
+  margin: 0;
+  padding-left: 34px;
+  font-size: 12.5px;
+  color: var(--emerald-ink);
+  font-weight: 550;
+}
+
+.step-action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.step-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.prompt-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.prompt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--inset-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.prompt-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.prompt-tag {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--emerald-ink);
+}
+
+.prompt-copy-btn {
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+
+.prompt-text {
+  padding: 8px 10px;
+  border-radius: var(--r-xs);
+  background: var(--pop-bg);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+  line-height: 1.5;
+  user-select: all;
+}
+
+.prompt-hint {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.onb-tips-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  flex-wrap: wrap;
+}
+
+.onb-tips-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 420px;
+}
+
+.onb-tip-item {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.onb-tip-item strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.onb-tips-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .step-head {
@@ -1028,6 +1122,11 @@ body.onboarding-body {
   color: #ffffff;
 }
 
+.step-card.is-active .step-num {
+  background: var(--accent);
+  color: var(--accent-on);
+}
+
 .step-title {
   font-size: 14.5px;
   font-weight: 650;
@@ -1060,21 +1159,13 @@ body.onboarding-body {
   font-weight: 550;
 }
 
-.onb-cta-row {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 6px;
-}
-
 .onb-github-link {
   text-decoration: none;
 }
 
 .how-strip {
-  margin-top: 18px;
-  padding: 14px 16px;
+  margin-top: 14px;
+  padding: 12px 14px;
   border-radius: var(--r-md);
   background: linear-gradient(135deg, var(--emerald-soft) 0%, var(--inset-bg) 100%);
   box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.22);
@@ -1084,7 +1175,7 @@ body.onboarding-body {
   font-size: 12px;
   font-weight: 700;
   color: var(--emerald-ink);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .how-grid {
@@ -1098,7 +1189,7 @@ body.onboarding-body {
   background: var(--glass-strong);
   box-shadow: inset 0 0 0 1px var(--hairline);
   border-radius: var(--r-sm);
-  padding: 10px 11px;
+  padding: 9px 11px;
 }
 
 .how-node.is-core {
@@ -1109,13 +1200,13 @@ body.onboarding-body {
   font-size: 12.5px;
   font-weight: 650;
   color: var(--ink);
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .how-node-desc {
   font-size: 11.5px;
   color: var(--muted);
-  line-height: 1.45;
+  line-height: 1.4;
 }
 
 .how-arrow {
@@ -1128,7 +1219,7 @@ body.onboarding-body {
 }
 
 @media (max-width: 640px) {
-  .value-grid {
+  .prompt-list {
     grid-template-columns: 1fr;
   }
   .how-grid {

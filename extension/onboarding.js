@@ -13,18 +13,26 @@
     });
   }
 
+  function flashCopied(btn, defaultLabel, copiedLabel) {
+    btn.textContent = copiedLabel;
+    btn.classList.add('btn-copied');
+    setTimeout(() => {
+      btn.textContent = defaultLabel;
+      btn.classList.remove('btn-copied');
+    }, 1800);
+  }
+
   function renderText() {
     const L = I18N.getDict(currentLang);
     const isConnected = Boolean(detectedHealth && detectedHealth.ok);
-    const ver = (detectedHealth && detectedHealth.version) || '1.0.0';
+    const ver = (detectedHealth && detectedHealth.version) || '1.1.0';
     document.documentElement.lang = currentLang;
 
     document.getElementById('onb-local-badge').textContent = L.onbBadgeLocal;
     document.getElementById('btn-github-link').textContent = L.onbGithubLink;
-    document.getElementById('btn-exist-github').textContent = L.onbGithubLink;
     document.getElementById('btn-switch-lang').textContent = L.onbSwitchLang;
 
-    // Always-visible Product Overview Hero
+    // Compact Hero
     const statusBadge = document.getElementById('hero-status-badge');
     statusBadge.className = isConnected ? 'badge badge-green' : 'badge badge-amber';
     statusBadge.textContent = isConnected
@@ -39,32 +47,65 @@
     document.getElementById('how2-desc').textContent = L.onbHow2Desc;
     document.getElementById('how3-title').textContent = L.onbHow3Title;
     document.getElementById('how3-desc').textContent = L.onbHow3Desc;
-    document.getElementById('val1-title').textContent = L.onbValue1Title;
-    document.getElementById('val1-desc').textContent = L.onbValue1Desc;
-    document.getElementById('val2-title').textContent = L.onbValue2Title;
-    document.getElementById('val2-desc').textContent = L.onbValue2Desc;
-    document.getElementById('val3-title').textContent = L.onbValue3Title;
-    document.getElementById('val3-desc').textContent = L.onbValue3Desc;
+
+    // Step 1: Local Service
+    const step1Card = document.getElementById('step1-card');
+    const step1Num = document.getElementById('step1-num');
+    const step1Badge = document.getElementById('step1-badge');
+    const step1Offline = document.getElementById('step1-body-offline');
+    const step1DoneNote = document.getElementById('step1-done-note');
+
+    step1Card.classList.toggle('is-done', isConnected);
+    step1Num.textContent = isConnected ? '✓' : '1';
     document.getElementById('step1-title').textContent = L.onbStep1Title;
+    step1Badge.className = isConnected ? 'badge badge-green' : 'badge badge-amber';
+    step1Badge.textContent = isConnected ? L.onbStep1DoneBadge : L.onbStep1PendingBadge;
+    step1Offline.classList.toggle('hidden', isConnected);
+    step1DoneNote.classList.toggle('hidden', !isConnected);
+    step1DoneNote.textContent = L.onbStep1DoneNote
+      .replace('{version}', ver)
+      .replace('{port}', String(bridgePort));
     document.getElementById('step1-desc').textContent = L.onbStep1Desc;
     document.getElementById('btn-onb-copy').textContent = L.btnCopyCmd;
-    document.getElementById('step2-title').textContent = L.onbStep2Title;
-    document.getElementById('step2-status').textContent = L.onbStep2Waiting.replace('{port}', String(bridgePort));
+    document.getElementById('step1-status').textContent = L.onbStep2Waiting.replace('{port}', String(bridgePort));
     document.getElementById('btn-check-now').textContent = L.onbCheckAgain;
-    document.getElementById('step3-title').textContent = L.onbStep3Title;
-    document.getElementById('step3-desc').textContent = L.onbStep3Desc;
 
-    // Branch B (Connected Usage Guide)
-    document.getElementById('quick1-title').textContent = L.onbQuick1Title;
-    document.getElementById('quick1-desc').textContent = L.onbQuick1Desc;
-    document.getElementById('quick2-title').textContent = L.onbQuick2Title;
-    document.getElementById('quick2-desc').textContent = L.onbQuick2Desc;
-    document.getElementById('btn-back-console').textContent = L.onbBackConsole;
-  }
+    // Step 2: One-Click Install to AI Clients
+    const step2Card = document.getElementById('step2-card');
+    const step2Badge = document.getElementById('step2-badge');
+    const mcpBtn = document.getElementById('btn-open-mcp-setup');
+    step2Card.classList.toggle('is-active', isConnected);
+    document.getElementById('step2-title').textContent = L.onbAgentStepTitle;
+    step2Badge.className = isConnected ? 'badge badge-green' : 'badge badge-slate';
+    step2Badge.textContent = isConnected ? L.onbAgentStepNextBadge : L.onbAgentStepWaitBadge;
+    document.getElementById('step2-desc').textContent = L.onbAgentStepDesc;
+    mcpBtn.textContent = L.onbAgentStepBtn;
+    mcpBtn.disabled = !isConnected;
+    document.getElementById('step2-note').textContent = isConnected
+      ? L.onbAgentStepRestartTip
+      : L.onbAgentStepOfflineTip;
 
-  function showBranch(isConnected) {
-    document.getElementById('steps-disconnected').classList.toggle('hidden', isConnected);
-    document.getElementById('steps-connected').classList.toggle('hidden', !isConnected);
+    // Step 3: Try Your First Prompt
+    document.getElementById('step3-title').textContent = L.onbTryStepTitle;
+    document.getElementById('step3-desc').textContent = L.onbTryStepDesc;
+    document.getElementById('prompt1-tag').textContent = L.onbPrompt1Tag;
+    document.getElementById('prompt1-text').textContent = L.onbPrompt1Text;
+    document.getElementById('prompt1-hint').textContent = L.onbPrompt1Hint;
+    document.getElementById('btn-copy-prompt-1').textContent = L.onbBtnCopyPrompt;
+
+    document.getElementById('prompt2-tag').textContent = L.onbPrompt2Tag;
+    document.getElementById('prompt2-text').textContent = L.onbPrompt2Text;
+    document.getElementById('prompt2-hint').textContent = L.onbPrompt2Hint;
+    document.getElementById('btn-copy-prompt-2').textContent = L.onbBtnCopyPrompt;
+
+    // Footer Tips Bar
+    document.getElementById('tip-pin-title').textContent = L.onbTipPinTitle;
+    document.getElementById('tip-pin-desc').textContent = L.onbTipPinDesc;
+    document.getElementById('tip-protect-title').textContent = L.onbTipProtectTitle;
+    document.getElementById('tip-protect-desc').textContent = L.onbTipProtectDesc;
+    const backBtn = document.getElementById('btn-back-console');
+    backBtn.textContent = L.onbBackConsole;
+    backBtn.classList.toggle('hidden', !isConnected);
   }
 
   async function probeAndUpdate() {
@@ -77,12 +118,10 @@
         pollTimer = null;
       }
       renderText();
-      showBranch(true);
       return true;
     }
     detectedHealth = null;
     renderText();
-    showBranch(false);
     return false;
   }
 
@@ -109,14 +148,8 @@
 
   document.getElementById('btn-onb-copy').addEventListener('click', async () => {
     await navigator.clipboard.writeText('npx -y @aquelity/airbrowse@latest start').catch(() => {});
-    const btn = document.getElementById('btn-onb-copy');
     const L = I18N.getDict(currentLang);
-    btn.textContent = L.btnCopied;
-    btn.classList.add('btn-copied');
-    setTimeout(() => {
-      btn.textContent = L.btnCopyCmd;
-      btn.classList.remove('btn-copied');
-    }, 1800);
+    flashCopied(document.getElementById('btn-onb-copy'), L.btnCopyCmd, L.btnCopied);
   });
 
   document.getElementById('btn-check-now').addEventListener('click', async () => {
@@ -128,6 +161,22 @@
     } finally {
       btn.disabled = false;
     }
+  });
+
+  document.getElementById('btn-open-mcp-setup').addEventListener('click', async () => {
+    await sendMsg({ action: 'openConsole', tab: 'mcp' });
+  });
+
+  document.getElementById('btn-copy-prompt-1').addEventListener('click', async () => {
+    const L = I18N.getDict(currentLang);
+    await navigator.clipboard.writeText(L.onbPrompt1Text).catch(() => {});
+    flashCopied(document.getElementById('btn-copy-prompt-1'), L.onbBtnCopyPrompt, L.btnCopied);
+  });
+
+  document.getElementById('btn-copy-prompt-2').addEventListener('click', async () => {
+    const L = I18N.getDict(currentLang);
+    await navigator.clipboard.writeText(L.onbPrompt2Text).catch(() => {});
+    flashCopied(document.getElementById('btn-copy-prompt-2'), L.onbBtnCopyPrompt, L.btnCopied);
   });
 
   document.getElementById('btn-back-console').addEventListener('click', async () => {

@@ -1,6 +1,14 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildDashboardHtml } from './html.js';
-import { classifyConnectionError } from './server.js';
+import {
+  classifyConnectionError,
+  readUiState,
+  resolveAutoShowWhatsNew,
+  writeUiState,
+} from './server.js';
 
 describe('dashboard HTML regression guards', () => {
   const html = buildDashboardHtml({
@@ -237,6 +245,117 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('L.heroCostAnchor(estAmtShare.toFixed(2))');
     expect(html).toContain('分流明细 · 直通 ');
     expect(html).toContain('判断型 AI');
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it("persists What's New lastSeenVersion on disk so upgrades auto-popup across ephemeral ports", () => {
+    const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'airbrowse-ui-state-'));
+    const metricsPath = path.join(tmpHome, 'metrics', 'events.jsonl');
+    try {
+      // 1. Fresh install (no config.json / metrics): suppress modal and silently record version
+      expect(
+        resolveAutoShowWhatsNew({
+          homeDir: tmpHome,
+          metricsPath,
+          currentVersion: '1.1.0',
+          hasReleaseNotes: true,
+        })
+      ).toBe(false);
+      expect(readUiState(tmpHome).lastSeenVersion).toBe('1.1.0');
+
+      // 2. Subsequent version upgrade (1.1.0 -> 1.2.0): auto-show modal
+      expect(
+        resolveAutoShowWhatsNew({
+          homeDir: tmpHome,
+          metricsPath,
+          currentVersion: '1.2.0',
+          hasReleaseNotes: true,
+        })
+      ).toBe(true);
+
+      // 3. After user closes modal and persists seen version: suppress across future restarts
+      writeUiState(tmpHome, { lastSeenVersion: '1.2.0' });
+      expect(
+        resolveAutoShowWhatsNew({
+          homeDir: tmpHome,
+          metricsPath,
+          currentVersion: '1.2.0',
+          hasReleaseNotes: true,
+        })
+      ).toBe(false);
+
+      // 4. Legacy upgrade (pre-ui-state.json user with config.json): auto-show modal
+      const legacyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'airbrowse-ui-legacy-'));
+      try {
+        fs.writeFileSync(path.join(legacyHome, 'config.json'), '{}', 'utf-8');
+        expect(
+          resolveAutoShowWhatsNew({
+            homeDir: legacyHome,
+            metricsPath: path.join(legacyHome, 'metrics', 'events.jsonl'),
+            currentVersion: '1.2.0',
+            hasReleaseNotes: true,
+          })
+        ).toBe(true);
+      } finally {
+        fs.rmSync(legacyHome, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(tmpHome, { recursive: true, force: true });
+    }
+
+    const htmlAuto = buildDashboardHtml({
+      token: 'test-token',
+      initialLang: 'zh-CN',
+      version: '1.2.0',
+      releaseNotes: {
+        version: '1.2.0',
+        title: 'v1.2.0',
+        en: ['[Fix] Cross-port What\'s New popup'],
+        zh: ['【修复】跨端口更新日志弹窗'],
+      },
+      autoShowWhatsNew: true,
+    });
+    expect(htmlAuto).toContain('const AUTO_SHOW_WHATS_NEW = true;');
+    expect(htmlAuto).toContain('/api/ui/whats-new-seen');
+    const scriptMatch = htmlAuto.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
+
+  it('includes all 15 agent icons (including updated Codex cloud prompt mark) and dynamic language-aware sorting', () => {
+    for (const id of [
+      'claude-code',
+      'codex',
+      'cursor',
+      'antigravity',
+      'windsurf',
+      'claude-desktop',
+      'kiro',
+      'zed',
+      'vscode-copilot',
+      'cline',
+      'roo-code',
+      'trae',
+      'qoder',
+      'codebuddy',
+      'lingma',
+    ]) {
+      expect(html).toContain(`ab-${id}`);
+    }
+    expect(html).toContain('function sortAgentsForDisplay(');
+    expect(html).toContain('function getAgentDisplayName(');
+    expect(html).toContain('.ab-claude-desktop');
+    expect(html).toContain('.ab-zed');
+
+    const codexMatch = html.match(/class=\\"ab-brand ab-codex\\"><img[^>]*src=\\"data:image\/svg\+xml;base64,([^"\\]+)\\"/);
+    expect(codexMatch).not.toBeNull();
+    const codexSvg = Buffer.from(codexMatch![1], 'base64').toString('utf-8');
+    expect(codexSvg).toContain('cdx-g');
+    expect(codexSvg).toContain('#354DF5');
+    expect(codexSvg).toContain('M11.6 12.2 L14.9 16.0 L11.6 19.8');
+
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     expect(scriptMatch).not.toBeNull();
     expect(() => new Function(scriptMatch![1])).not.toThrow();

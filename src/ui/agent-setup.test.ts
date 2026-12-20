@@ -2,7 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { inspectLocalAgents, installAgentIntegration, resolveMcpLaunchSpec } from './agent-setup.js';
+import {
+  inspectLocalAgents,
+  installAgentIntegration,
+  parseJsonc,
+  resolveMcpLaunchSpec,
+  sortAgentsForDisplay,
+  SUPPORTED_AGENT_IDS,
+} from './agent-setup.js';
 
 const tempDirs: string[] = [];
 
@@ -234,5 +241,95 @@ describe('agent one-click setup', () => {
     expect(darwinAgents.find((a) => a.id === 'vscode-copilot')?.mcpInstalled).toBe(true);
     const linuxAgents = inspectLocalAgents(home, { platform: 'linux' });
     expect(linuxAgents.find((a) => a.id === 'roo-code')?.mcpInstalled).toBe(true);
+  });
+
+  it('parses JSONC comments and trailing commas without corrupting double-slash inside strings', () => {
+    const parsed = parseJsonc(`{
+      // line comment
+      "endpoint": "local://host//keep",
+      /* block
+         comment */
+      "context_servers": {
+        "other": { "command": "demo", },
+      },
+    }`) as Record<string, unknown>;
+    expect(parsed.endpoint).toBe('local://host//keep');
+    expect(parsed.context_servers).toEqual({ other: { command: 'demo' } });
+  });
+
+  it('installs and detects the 8 new non-CLI AI clients including Zed context_servers and CodeBuddy fallback', () => {
+    const home = createTempHome();
+    const spec = { command: '/usr/local/bin/node', args: ['/app/dist/index.js'] };
+
+    expect(SUPPORTED_AGENT_IDS).toHaveLength(15);
+
+    const zedSettings = path.join(home, '.config', 'zed', 'settings.json');
+    fs.mkdirSync(path.dirname(zedSettings), { recursive: true });
+    fs.writeFileSync(zedSettings, '{\n  // Zed user settings\n  "theme": "One Dark",\n}\n', 'utf-8');
+
+    const legacyCodeBuddy = path.join(home, '.codebuddy', 'mcp.json');
+    fs.mkdirSync(path.dirname(legacyCodeBuddy), { recursive: true });
+    fs.writeFileSync(legacyCodeBuddy, '{\n  // Existing CodeBuddy config\n  "mcpServers": {},\n}\n', 'utf-8');
+
+    const targets = [
+      'antigravity',
+      'kiro',
+      'trae',
+      'qoder',
+      'lingma',
+      'codebuddy',
+      'claude-desktop',
+      'zed',
+    ] as const;
+
+    for (const agent of targets) {
+      const res = installAgentIntegration({
+        agent,
+        homeDir: home,
+        platform: 'linux',
+        launchSpec: spec,
+      });
+      expect(res.mcpInstalled).toBe(true);
+      expect(fs.existsSync(res.configPath)).toBe(true);
+    }
+
+    const zedJson = JSON.parse(fs.readFileSync(zedSettings, 'utf-8'));
+    expect(zedJson.theme).toBe('One Dark');
+    expect(zedJson.context_servers.airbrowse).toEqual(spec);
+
+    const cbJson = JSON.parse(fs.readFileSync(legacyCodeBuddy, 'utf-8'));
+    expect(cbJson.mcpServers.airbrowse).toEqual({ type: 'stdio', ...spec });
+
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.gemini', 'config', 'mcp_config.json'), 'utf-8')).mcpServers.airbrowse).toEqual(spec);
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.kiro', 'settings', 'mcp.json'), 'utf-8')).mcpServers.airbrowse).toEqual(spec);
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.trae', 'mcp.json'), 'utf-8')).mcpServers.airbrowse).toEqual(spec);
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.qoder', 'settings.json'), 'utf-8')).mcpServers.airbrowse).toEqual(spec);
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.lingma', 'settings.json'), 'utf-8')).mcpServers.airbrowse).toEqual(spec);
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.config', 'Claude', 'claude_desktop_config.json'), 'utf-8')).mcpServers.airbrowse).toEqual(spec);
+
+    const inspected = inspectLocalAgents(home, { platform: 'linux', checkSystemApps: false });
+    for (const agent of targets) {
+      const item = inspected.find((a) => a.id === agent);
+      expect(item?.detected).toBe(true);
+      expect(item?.mcpInstalled).toBe(true);
+    }
+  });
+
+  it('sorts agents with detected/installed first, then language-preferred region order', () => {
+    const home = createTempHome();
+    fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.trae'), { recursive: true });
+
+    const agents = inspectLocalAgents(home, { platform: 'linux', checkSystemApps: false });
+
+    const zhSorted = sortAgentsForDisplay(agents, 'zh-CN');
+    expect(zhSorted.slice(0, 2).map((a) => a.id)).toEqual(['trae', 'cursor']);
+    expect(zhSorted.slice(2, 5).map((a) => a.id)).toEqual(['qoder', 'codebuddy', 'lingma']);
+    expect(zhSorted[5].region).toBe('global');
+
+    const enSorted = sortAgentsForDisplay(agents, 'en');
+    expect(enSorted.slice(0, 2).map((a) => a.id)).toEqual(['cursor', 'trae']);
+    expect(enSorted[2].region).toBe('global');
+    expect(enSorted.slice(-3).map((a) => a.id)).toEqual(['qoder', 'codebuddy', 'lingma']);
   });
 });
