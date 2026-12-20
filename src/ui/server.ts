@@ -36,6 +36,7 @@ import { loadBundledReleaseNotes } from '../update/release-notes.js';
 import {
   inspectLocalAgents,
   installAgentIntegration,
+  repairStalePnpmAgentConfigs,
   SUPPORTED_AGENT_IDS,
   type SupportedAgentId,
 } from './agent-setup.js';
@@ -283,6 +284,11 @@ export async function startUiServer(options: {
     // Ignore README parse fallback
   }
 
+  try {
+    repairStalePnpmAgentConfigs();
+  } catch {
+    // Non-fatal: never block local console startup
+  }
   const releaseNotes = loadBundledReleaseNotes(pkgRoot, version);
   const startupConfig = loadConfig();
   const hasReleaseNotes = Boolean(
@@ -737,6 +743,13 @@ export async function startUiServer(options: {
 
         if (req.method === 'POST' && pathname === '/api/update/upgrade') {
           const result = await runGlobalUpgrade();
+          if (result.ok) {
+            try {
+              repairStalePnpmAgentConfigs();
+            } catch {
+              // Non-fatal
+            }
+          }
           sendJson(res, result.ok ? 200 : 500, result);
           return;
         }

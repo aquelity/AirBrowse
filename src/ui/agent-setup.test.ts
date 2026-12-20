@@ -6,6 +6,7 @@ import {
   inspectLocalAgents,
   installAgentIntegration,
   parseJsonc,
+  repairStalePnpmAgentConfigs,
   resolveMcpLaunchSpec,
   sortAgentsForDisplay,
   SUPPORTED_AGENT_IDS,
@@ -331,5 +332,86 @@ describe('agent one-click setup', () => {
     expect(enSorted.slice(0, 2).map((a) => a.id)).toEqual(['cursor', 'trae']);
     expect(enSorted[2].region).toBe('global');
     expect(enSorted.slice(-3).map((a) => a.id)).toEqual(['qoder', 'codebuddy', 'lingma']);
+  });
+
+  it('normalizes versioned pnpm store paths in resolveMcpLaunchSpec and repairs stale client configs', () => {
+    const root = createTempHome();
+    const pnpmVersionedEntry = path.join(
+      root,
+      'global',
+      '5',
+      '.pnpm',
+      '@aquelity+airbrowse@1.2.0',
+      'node_modules',
+      '@aquelity',
+      'airbrowse',
+      'dist',
+      'index.js'
+    );
+    const stableEntry = path.join(
+      root,
+      'global',
+      '5',
+      'node_modules',
+      '@aquelity',
+      'airbrowse',
+      'dist',
+      'index.js'
+    );
+    fs.mkdirSync(path.dirname(pnpmVersionedEntry), { recursive: true });
+    fs.mkdirSync(path.dirname(stableEntry), { recursive: true });
+    fs.writeFileSync(pnpmVersionedEntry, '// versioned', 'utf-8');
+    fs.writeFileSync(stableEntry, '// stable', 'utf-8');
+
+    const resolved = resolveMcpLaunchSpec({
+      platform: 'darwin',
+      nodePath: '/usr/local/bin/node',
+      cliEntryPath: pnpmVersionedEntry,
+    });
+    expect(resolved).toEqual({
+      command: '/usr/local/bin/node',
+      args: [stableEntry],
+    });
+
+    const home = createTempHome();
+    fs.mkdirSync(path.join(home, '.codex'), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, '.codex', 'config.toml'),
+      [
+        '[mcp_servers.airbrowse]',
+        'command = "/usr/local/bin/node"',
+        `args = [${JSON.stringify(pnpmVersionedEntry.replace('1.2.0', '1.1.0'))}]`,
+        'enabled = true',
+        '',
+      ].join('\n'),
+      'utf-8'
+    );
+    fs.mkdirSync(path.join(home, '.cursor'), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, '.cursor', 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          airbrowse: {
+            command: '/usr/local/bin/node',
+            args: ['/already/stable/dist/index.js'],
+          },
+        },
+      }),
+      'utf-8'
+    );
+
+    const repaired = repairStalePnpmAgentConfigs({
+      homeDir: home,
+      platform: 'darwin',
+      launchSpec: resolved,
+    });
+    expect(repaired).toEqual(['codex']);
+
+    const codexToml = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf-8');
+    expect(codexToml).toContain(stableEntry);
+    expect(codexToml).not.toContain('.pnpm');
+
+    const cursorJson = JSON.parse(fs.readFileSync(path.join(home, '.cursor', 'mcp.json'), 'utf-8'));
+    expect(cursorJson.mcpServers.airbrowse.args).toEqual(['/already/stable/dist/index.js']);
   });
 });

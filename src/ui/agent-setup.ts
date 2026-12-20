@@ -3,11 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ResolvedLang } from '../config/index.js';
+import { normalizeStableCliEntry } from './desktop.js';
 
 export interface McpLaunchSpec {
   command: string;
   args: string[];
 }
+
+const STALE_PNPM_AIRBROWSE_RE = /[\\/]\.pnpm[\\/][^\\/"']*airbrowse[^\\/"']*[\\/]/i;
 
 export function resolveMcpLaunchSpec(options?: {
   platform?: NodeJS.Platform;
@@ -16,8 +19,11 @@ export function resolveMcpLaunchSpec(options?: {
 }): McpLaunchSpec {
   const platform = options?.platform ?? process.platform;
   const nodePath = options?.nodePath ?? process.execPath;
-  const cliEntryPath =
+  const rawCliEntryPath =
     options?.cliEntryPath ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.js');
+  const stableEntry = normalizeStableCliEntry(rawCliEntryPath);
+  const cliEntryPath =
+    stableEntry !== rawCliEntryPath && fs.existsSync(stableEntry) ? stableEntry : rawCliEntryPath;
 
   const isEphemeralCache = /[\\/](?:_npx|dlx-[^\\/]+)[\\/]/i.test(cliEntryPath);
   const isCompiledJs = cliEntryPath.endsWith('.js') && fs.existsSync(cliEntryPath);
@@ -1141,4 +1147,47 @@ export function installAgentIntegration(options: {
     configPath,
     backupPaths,
   };
+}
+
+/**
+ * Self-heal installed AI client configs that captured a versioned pnpm store path
+ * (e.g. `.pnpm/@aquelity+airbrowse@1.1.0/...`), which breaks after pnpm global upgrades.
+ */
+export function repairStalePnpmAgentConfigs(options?: {
+  homeDir?: string;
+  platform?: NodeJS.Platform;
+  appData?: string;
+  xdgConfigHome?: string;
+  launchSpec?: McpLaunchSpec;
+}): SupportedAgentId[] {
+  const homeDir = options?.homeDir ?? os.homedir();
+  const platform = options?.platform ?? process.platform;
+  const launchSpec = options?.launchSpec ?? resolveMcpLaunchSpec({ platform });
+  const agents = inspectLocalAgents(homeDir, {
+    platform,
+    appData: options?.appData,
+    xdgConfigHome: options?.xdgConfigHome,
+    checkSystemApps: false,
+  });
+  const repaired: SupportedAgentId[] = [];
+  for (const agent of agents) {
+    if (!agent.mcpInstalled || !agent.configPath) continue;
+    const raw = readTextSafe(agent.configPath);
+    if (!raw || !STALE_PNPM_AIRBROWSE_RE.test(raw)) continue;
+    try {
+      installAgentIntegration({
+        agent: agent.id,
+        includeRules: false,
+        homeDir,
+        platform,
+        appData: options?.appData,
+        xdgConfigHome: options?.xdgConfigHome,
+        launchSpec,
+      });
+      repaired.push(agent.id);
+    } catch {
+      // Never fail startup or upgrade if a user config file is malformed or read-only
+    }
+  }
+  return repaired;
 }
