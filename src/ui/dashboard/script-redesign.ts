@@ -573,14 +573,20 @@ export const DASHBOARD_SCRIPT_REDESIGN = `/* === ab-design-motion === */
  const starLink=el('about-star-btn');
  starLink.addEventListener('click',()=>starLink.classList.add('star-visited'));
  trigger.onclick=()=>{
-  if(!fbConfig || fbConfigLocale!==(zh()?'zh-CN':'en-US'))loadFeedbackConfig(false);
-  dialog.showModal();dialog.scrollTop=0;msg.focus({preventScroll:true});count()};
+  const targetLocale=zh()?'zh-CN':'en-US';
+  if(fbConfig && fbConfigLocale===targetLocale)el('fb-status').classList.add('hidden');
+  dialog.showModal();dialog.scrollTop=0;msg.focus({preventScroll:true});count();
+  if(!fbConfig || fbConfigLocale!==targetLocale)loadFeedbackConfig(false);
+ };
  el('sys-close').onclick=el('sys-cancel').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{trigger.focus({preventScroll:true})});
  let outside=false;
  dialog.onpointerdown=e=>{outside=e.target===dialog};
  dialog.onclick=e=>{if(outside&&e.target===dialog)dialog.close()};
  msg.addEventListener('input',()=>{count();el('fb-status').classList.add('hidden')});
+ el('fb-contact').addEventListener('input',()=>{el('fb-status').classList.add('hidden')});
+ el('fb-category').addEventListener('change',()=>{el('fb-status').classList.add('hidden')});
+ setTimeout(()=>{if(!fbConfig)loadFeedbackConfig(false)},800);
  new MutationObserver(count).observe(el('fb-status'),{childList:true});
  const qrs=el('about-social-row');
  function closeSocial(except){qrs.querySelectorAll('details[open]').forEach(d=>{if(d!==except)d.open=false})}

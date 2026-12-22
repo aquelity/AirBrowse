@@ -1286,6 +1286,26 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         btn.classList.remove('btn-copied');
       }, 2000);
     };
+    document.querySelectorAll('#mcp-first-prompt-mode .seg-btn').forEach((btn) => {
+      btn.onclick = () => {
+        firstPromptMode = btn.dataset.mode || 'coding';
+        firstPromptModeManual = true;
+        if (typeof renderFirstTestPrompt === 'function') renderFirstTestPrompt();
+      };
+    });
+    const btnCopyFirstPrompt = document.getElementById('btn-copy-first-prompt');
+    if (btnCopyFirstPrompt) {
+      btnCopyFirstPrompt.onclick = async () => {
+        const text = (document.getElementById('mcp-first-prompt-code') || {}).textContent || '';
+        await navigator.clipboard.writeText(text);
+        btnCopyFirstPrompt.textContent = t().copiedInline;
+        btnCopyFirstPrompt.classList.add('btn-copied');
+        setTimeout(() => {
+          btnCopyFirstPrompt.textContent = t().copyFirstPrompt;
+          btnCopyFirstPrompt.classList.remove('btn-copied');
+        }, 2000);
+      };
+    }
     document.getElementById('btn-copy-rules').onclick = async () => {
       const text = document.getElementById('mcp-rules-code').textContent || '';
       await navigator.clipboard.writeText(text);

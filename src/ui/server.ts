@@ -648,13 +648,25 @@ export async function startUiServer(options: {
           const rawLocale = parsedUrl.searchParams.get('locale');
           const locale = rawLocale === 'zh-CN' ? 'zh-CN' : 'en-US';
           const upstreamUrl = `${FEEDBACK_API_BASE}/${FEEDBACK_PUBLIC_KEY}/config?locale=${locale}`;
-          const upstream = await fetch(upstreamUrl, {
-            method: 'GET',
-            headers: { Accept: 'application/json' },
-            signal: AbortSignal.timeout(8000),
-          });
-          const data = await upstream.json().catch(() => ({}));
-          sendJson(res, upstream.status, data);
+          try {
+            const upstream = await fetch(upstreamUrl, {
+              method: 'GET',
+              headers: {
+                Accept: 'application/json',
+                'User-Agent': `AirBrowse/${version}`,
+              },
+              signal: AbortSignal.timeout(8000),
+            });
+            const data = await upstream.json().catch(() => ({}));
+            sendJson(res, upstream.status, data);
+          } catch (err) {
+            sendJson(res, 502, {
+              error: {
+                code: 'UPSTREAM_UNREACHABLE',
+                message: err instanceof Error ? err.message : String(err),
+              },
+            });
+          }
           return;
         }
 
@@ -680,21 +692,31 @@ export async function startUiServer(options: {
             },
           };
           const upstreamUrl = `${FEEDBACK_API_BASE}/${FEEDBACK_PUBLIC_KEY}/submissions`;
-          const upstream = await fetch(upstreamUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-            },
-            body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(8000),
-          });
-          const data = await upstream.json().catch(() => ({}));
-          const retryAfter = upstream.headers.get('retry-after');
-          if (retryAfter && typeof data === 'object' && data !== null) {
-            (data as Record<string, unknown>).retryAfter = retryAfter;
+          try {
+            const upstream = await fetch(upstreamUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'application/json',
+                'User-Agent': `AirBrowse/${version}`,
+              },
+              body: JSON.stringify(payload),
+              signal: AbortSignal.timeout(8000),
+            });
+            const data = await upstream.json().catch(() => ({}));
+            const retryAfter = upstream.headers.get('retry-after');
+            if (retryAfter && typeof data === 'object' && data !== null) {
+              (data as Record<string, unknown>).retryAfter = retryAfter;
+            }
+            sendJson(res, upstream.status, data);
+          } catch (err) {
+            sendJson(res, 502, {
+              error: {
+                code: 'UPSTREAM_UNREACHABLE',
+                message: err instanceof Error ? err.message : String(err),
+              },
+            });
           }
-          sendJson(res, upstream.status, data);
           return;
         }
 

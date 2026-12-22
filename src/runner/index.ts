@@ -679,7 +679,10 @@ export class SmartBrowseRunner {
     step: BrowserStepInput
   ): Promise<{ result: SingleStepResult; metrics: ExecutionMetrics }> {
     const start = Date.now();
-    const { result, currentUrl } = await this.sessions.runExclusive(pageId, async (page, state) => {
+    const resolvedPageId = typeof this.sessions.resolvePageId === 'function'
+      ? await this.sessions.resolvePageId(config, pageId)
+      : pageId;
+    const { result, currentUrl, pageState } = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
       const beforeUrl = page.url();
       const beforeDiagSeq = state.nextDiagSeq;
       const stepRes = await this.runStepOnPage(config, page, state.observationVersion, step);
@@ -693,11 +696,15 @@ export class SmartBrowseRunner {
         const downloads = await this.sessions.collectDownloads(state, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
         if (downloads) stepRes.downloads = downloads;
       }
-      return { result: stepRes, currentUrl: page.url() };
+      return { result: stepRes, currentUrl: page.url(), pageState: state };
     });
 
     const returnedBytes = Buffer.byteLength(JSON.stringify(result), 'utf-8');
     const savedBytes = Math.max(0, result.rawSnapshotBytes - returnedBytes);
+    const deltaTokens = Math.round(savedBytes / 4);
+    if (deltaTokens > 0 && typeof this.sessions.recordTabSavedTokens === 'function') {
+      void this.sessions.recordTabSavedTokens(pageState, deltaTokens, config);
+    }
     const payloadReductionPct =
       result.rawSnapshotBytes > 0
         ? Number(((savedBytes / result.rawSnapshotBytes) * 100).toFixed(1))
@@ -773,7 +780,10 @@ export class SmartBrowseRunner {
     let pageFeedback: string[] | undefined;
     let diagnostics: RunStepsResult['diagnostics'];
     let downloads: RunStepsResult['downloads'];
-    const currentUrl = await this.sessions.runExclusive(options.pageId, async (page, state) => {
+    const resolvedPageId = typeof this.sessions.resolvePageId === 'function'
+      ? await this.sessions.resolvePageId(config, options.pageId)
+      : options.pageId;
+    const { currentUrl, pageState } = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
       const beforeUrl = page.url();
       const beforeDiagSeq = state.nextDiagSeq;
       const stepsToRun = options.steps.slice(0, maxSteps);
@@ -845,7 +855,7 @@ export class SmartBrowseRunner {
       pageFeedback = await capturePageFeedback(page, beforeUrl);
       diagnostics = this.sessions.collectDiagnostics(state, { sinceSeq: beforeDiagSeq, maxItems: 6 });
       downloads = await this.sessions.collectDownloads(state, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
-      return page.url();
+      return { currentUrl: page.url(), pageState: state };
     });
 
     const resolvedStatus = finalStatus as StepStatus;
@@ -881,6 +891,10 @@ export class SmartBrowseRunner {
 
     const returnedBytes = Buffer.byteLength(JSON.stringify(draftPayload), 'utf-8');
     const savedBytes = Math.max(0, totalRawSnapshotBytes - returnedBytes);
+    const deltaTokens = Math.round(savedBytes / 4);
+    if (deltaTokens > 0 && typeof this.sessions.recordTabSavedTokens === 'function') {
+      void this.sessions.recordTabSavedTokens(pageState, deltaTokens, config);
+    }
     draftPayload.metrics.returnedBytes = returnedBytes;
     draftPayload.metrics.payloadReductionPct =
       totalRawSnapshotBytes > 0
@@ -936,11 +950,14 @@ export class SmartBrowseRunner {
   }> {
     const start = Date.now();
     const maxBytes = Math.max(256, Math.min(options.maxBytes ?? 4000, 16000));
+    const resolvedPageId = typeof this.sessions.resolvePageId === 'function'
+      ? await this.sessions.resolvePageId(config, options.pageId)
+      : options.pageId;
 
     if (options.mode === 'screenshot') {
       const quality = Math.max(30, Math.min(Math.round(options.quality ?? 75), 95));
       const fullPage = Boolean(options.fullPage);
-      const shotPayload = await this.sessions.runExclusive(options.pageId, async (page, state) => {
+      const shotPayload = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
         const title = await page.title().catch(() => '');
         const url = page.url();
         const domBytes = await page
@@ -951,76 +968,83 @@ export class SmartBrowseRunner {
         let buffer: Buffer | null = null;
         const trimmedScope = (options.scope ?? '').trim();
 
-        if (trimmedScope) {
-          try {
-            const loc = page.locator(trimmedScope).first();
-            if (await loc.isVisible({ timeout: 500 }).catch(() => false)) {
-              buffer = await loc.screenshot({ type: 'jpeg', quality, timeout: 10000 });
-              scopeMatched = true;
-            }
-          } catch {
-            // Invalid CSS selector or screenshot failure; try text/container match below
-          }
-
-          if (!buffer) {
-            const matchedAttr = `sb-shot-${Date.now()}`;
-            const found = await page
-              .evaluate(
-                ({ needle, marker }) => {
-                  const lower = needle.toLowerCase();
-                  const els = Array.from(
-                    document.querySelectorAll(
-                      'canvas, svg, [role="dialog"], main, section, article, table, form, [class*="chart"], [class*="card"], [class*="modal"]'
-                    )
-                  );
-                  for (const el of els) {
-                    const rect = el.getBoundingClientRect();
-                    if (rect.width < 10 || rect.height < 10) continue;
-                    const text = (el.textContent || el.getAttribute('aria-label') || '').toLowerCase();
-                    if (text.includes(lower)) {
-                      el.setAttribute('data-sb-shot', marker);
-                      return true;
-                    }
-                  }
-                  return false;
-                },
-                { needle: trimmedScope, marker: matchedAttr }
-              )
-              .catch(() => false);
-
-            if (found) {
-              try {
-                const loc = page.locator(`[data-sb-shot="${matchedAttr}"]`).first();
+        const runWithHiddenCapsule = typeof this.sessions.withCapsuleHiddenForScreenshot === 'function'
+          ? this.sessions.withCapsuleHiddenForScreenshot.bind(this.sessions)
+          : async (_p: typeof page, _s: typeof state, fn: () => Promise<void>) => { await fn(); };
+        await runWithHiddenCapsule(page, state, async () => {
+          if (trimmedScope) {
+            try {
+              const loc = page.locator(trimmedScope).first();
+              if (await loc.isVisible({ timeout: 500 }).catch(() => false)) {
                 buffer = await loc.screenshot({ type: 'jpeg', quality, timeout: 10000 });
                 scopeMatched = true;
-              } catch {
-                // Fall back to viewport screenshot
-              } finally {
-                await page
-                  .evaluate((marker) => {
-                    document
-                      .querySelectorAll(`[data-sb-shot="${marker}"]`)
-                      .forEach((el) => el.removeAttribute('data-sb-shot'));
-                  }, matchedAttr)
-                  .catch(() => {});
               }
+            } catch {
+              // Invalid CSS selector or screenshot failure; try text/container match below
+            }
+
+            if (!buffer) {
+              const matchedAttr = `sb-shot-${Date.now()}`;
+              const found = await page
+                .evaluate(
+                  ({ needle, marker }) => {
+                    const lower = needle.toLowerCase();
+                    const els = Array.from(
+                      document.querySelectorAll(
+                        'canvas, svg, [role="dialog"], main, section, article, table, form, [class*="chart"], [class*="card"], [class*="modal"]'
+                      )
+                    );
+                    for (const el of els) {
+                      const rect = el.getBoundingClientRect();
+                      if (rect.width < 10 || rect.height < 10) continue;
+                      const text = (el.textContent || el.getAttribute('aria-label') || '').toLowerCase();
+                      if (text.includes(lower)) {
+                        el.setAttribute('data-sb-shot', marker);
+                        return true;
+                      }
+                    }
+                    return false;
+                  },
+                  { needle: trimmedScope, marker: matchedAttr }
+                )
+                .catch(() => false);
+
+              if (found) {
+                try {
+                  const loc = page.locator(`[data-sb-shot="${matchedAttr}"]`).first();
+                  buffer = await loc.screenshot({ type: 'jpeg', quality, timeout: 10000 });
+                  scopeMatched = true;
+                } catch {
+                  // Fall back to viewport screenshot
+                } finally {
+                  await page
+                    .evaluate((marker) => {
+                      document
+                        .querySelectorAll(`[data-sb-shot="${marker}"]`)
+                        .forEach((el) => el.removeAttribute('data-sb-shot'));
+                    }, matchedAttr)
+                    .catch(() => {});
+                }
+              }
+            }
+
+            if (!buffer) {
+              scopeMatched = false;
             }
           }
 
           if (!buffer) {
-            scopeMatched = false;
+            buffer = await page.screenshot({ type: 'jpeg', quality, fullPage, timeout: 10000 });
           }
-        }
+        });
 
-        if (!buffer) {
-          buffer = await page.screenshot({ type: 'jpeg', quality, fullPage, timeout: 10000 });
-        }
-
-        const imageBase64 = buffer.toString('base64');
-        const imageBytes = buffer.byteLength;
+        const finalBuffer = buffer!;
+        const imageBase64 = finalBuffer.toString('base64');
+        const imageBytes = finalBuffer.byteLength;
         const rawSnapshotBytes = Math.max(domBytes, imageBytes);
         return {
           pageId: state.pageId,
+          pageState: state,
           title,
           url,
           imageBase64,
@@ -1032,6 +1056,10 @@ export class SmartBrowseRunner {
 
       const returnedBytes = shotPayload.imageBytes;
       const savedBytes = Math.max(0, shotPayload.rawSnapshotBytes - returnedBytes);
+      const deltaTokens = Math.round(savedBytes / 4);
+      if (deltaTokens > 0 && typeof this.sessions.recordTabSavedTokens === 'function') {
+        void this.sessions.recordTabSavedTokens(shotPayload.pageState, deltaTokens, config);
+      }
       const payloadReductionPct =
         shotPayload.rawSnapshotBytes > 0
           ? Number(((savedBytes / shotPayload.rawSnapshotBytes) * 100).toFixed(1))
@@ -1086,7 +1114,7 @@ export class SmartBrowseRunner {
       };
     }
 
-    const payload = await this.sessions.runExclusive(options.pageId, async (page, state) => {
+    const payload = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
       const title = await page.title().catch(() => '');
       const url = page.url();
       let rawText = '';
@@ -1172,6 +1200,7 @@ export class SmartBrowseRunner {
 
       return {
         pageId: state.pageId,
+        pageState: state,
         title,
         url,
         content,
@@ -1184,6 +1213,10 @@ export class SmartBrowseRunner {
 
     const returnedBytes = Buffer.byteLength(payload.content, 'utf-8');
     const savedBytes = Math.max(0, payload.rawSnapshotBytes - returnedBytes);
+    const deltaTokens = Math.round(savedBytes / 4);
+    if (deltaTokens > 0 && typeof this.sessions.recordTabSavedTokens === 'function') {
+      void this.sessions.recordTabSavedTokens(payload.pageState, deltaTokens, config);
+    }
     const payloadReductionPct =
       payload.rawSnapshotBytes > 0
         ? Number(((savedBytes / payload.rawSnapshotBytes) * 100).toFixed(1))

@@ -66,6 +66,8 @@
       .replace('{version}', ver)
       .replace('{port}', String(bridgePort));
     document.getElementById('step1-desc').textContent = L.onbStep1Desc;
+    document.getElementById('step1-why-local-title').textContent = L.onbWhyLocalTitle;
+    document.getElementById('step1-why-local-body').textContent = L.onbWhyLocalBody;
     document.getElementById('btn-onb-copy').textContent = L.btnCopyCmd;
     document.getElementById('step1-status').textContent = L.onbStep2Waiting.replace('{port}', String(bridgePort));
     document.getElementById('btn-check-now').textContent = L.onbCheckAgain;

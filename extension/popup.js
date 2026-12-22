@@ -4,6 +4,13 @@
   let currentState = null;
   let savingsData = null;
   let protectPanelOpen = false;
+  let attachCopiedFeedbackUntil = 0;
+
+  function buildTabTakeoverPrompt(tabId, rawTitle) {
+    const L = I18N.getDict(currentLang);
+    const cleanTitle = String(rawTitle || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+    return L.takeoverPromptTemplate(tabId, cleanTitle);
+  }
 
   function sendMsg(payload) {
     return new Promise((resolve) => {
@@ -246,24 +253,31 @@
 
     const tabWrap = document.getElementById('tab-action-wrap');
     const tabBtn = document.getElementById('btn-toggle-tab');
+    const copyPromptBtn = document.getElementById('btn-copy-tab-prompt');
     const tabNote = document.getElementById('lbl-tab-managed-note');
     const activeTab = currentState.activeTab;
 
     if (activeTab && activeTab.managed) {
       tabWrap.classList.remove('hidden');
+      copyPromptBtn.classList.remove('hidden');
+      copyPromptBtn.disabled = false;
+      copyPromptBtn.className = 'btn btn-primary btn-full';
+      copyPromptBtn.textContent = L.btnCopyTakeoverPrompt;
       tabBtn.disabled = false;
       tabBtn.className = 'btn btn-danger-outline btn-full';
       tabBtn.textContent = L.btnDetachTab;
-      tabNote.textContent = L.currentTabManaged;
+      tabNote.textContent = Date.now() < attachCopiedFeedbackUntil ? L.btnAttachCopied : L.currentTabManaged;
       tabNote.classList.remove('hidden');
     } else if (activeTab && activeTab.attachable && !activeTab.protectedDomain) {
       tabWrap.classList.remove('hidden');
+      copyPromptBtn.classList.add('hidden');
       tabBtn.disabled = false;
-      tabBtn.className = 'btn btn-full';
+      tabBtn.className = 'btn btn-primary btn-full';
       tabBtn.textContent = L.btnAttachTab;
       tabNote.classList.add('hidden');
     } else {
       tabWrap.classList.add('hidden');
+      copyPromptBtn.classList.add('hidden');
       tabNote.classList.add('hidden');
     }
 
@@ -428,8 +442,34 @@
   document.getElementById('btn-toggle-tab').addEventListener('click', async () => {
     const btn = document.getElementById('btn-toggle-tab');
     btn.disabled = true;
-    await sendMsg({ action: 'toggleCurrentTab' });
+    const res = await sendMsg({ action: 'toggleCurrentTab' });
+    if (res && res.ok && res.managed && typeof res.tabId === 'number') {
+      const promptText = buildTabTakeoverPrompt(res.tabId, res.title);
+      await navigator.clipboard.writeText(promptText).catch(() => {});
+      attachCopiedFeedbackUntil = Date.now() + 2600;
+      setTimeout(() => {
+        if (currentState && currentState.activeTab && currentState.activeTab.managed) {
+          const noteEl = document.getElementById('lbl-tab-managed-note');
+          if (noteEl) noteEl.textContent = I18N.getDict(currentLang).currentTabManaged;
+        }
+      }, 2700);
+    }
     await refreshAll();
+  });
+
+  document.getElementById('btn-copy-tab-prompt').addEventListener('click', async () => {
+    const activeTab = currentState && currentState.activeTab;
+    if (!activeTab || typeof activeTab.tabId !== 'number') return;
+    const btn = document.getElementById('btn-copy-tab-prompt');
+    const L = I18N.getDict(currentLang);
+    const promptText = buildTabTakeoverPrompt(activeTab.tabId, activeTab.title);
+    await navigator.clipboard.writeText(promptText).catch(() => {});
+    btn.textContent = L.btnTakeoverPromptCopied;
+    btn.classList.add('btn-copied');
+    setTimeout(() => {
+      btn.textContent = L.btnCopyTakeoverPrompt;
+      btn.classList.remove('btn-copied');
+    }, 1800);
   });
 
   document.getElementById('card-today-savings').addEventListener('click', async () => {

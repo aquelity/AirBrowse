@@ -208,7 +208,9 @@ export function createSmartBrowseMcpServer() {
         if (!args.pageId) {
           return formatJsonResult({ error: 'pageId is required for select' });
         }
-        const selected = sessions.selectPage(args.pageId);
+        const config = loadConfig();
+        const resolvedPageId = await sessions.resolvePageId(config, args.pageId);
+        const selected = sessions.selectPage(resolvedPageId ?? args.pageId);
         return formatJsonResult({ status: 'selected', page: selected });
       }
       if (args.action === 'reset') {
@@ -217,8 +219,10 @@ export function createSmartBrowseMcpServer() {
       }
       if (args.action === 'close') {
         if (args.pageId) {
-          await sessions.closePage(args.pageId);
-          return formatJsonResult({ status: 'closed', pageId: args.pageId });
+          const config = loadConfig();
+          const resolvedPageId = await sessions.resolvePageId(config, args.pageId);
+          await sessions.closePage(resolvedPageId ?? args.pageId);
+          return formatJsonResult({ status: 'closed', pageId: resolvedPageId ?? args.pageId });
         }
         await sessions.closeSession();
         return formatJsonResult({ status: 'session_closed' });

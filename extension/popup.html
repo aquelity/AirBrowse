@@ -145,9 +145,12 @@
         <span class="control-action-text" id="lbl-guide-action"></span>
       </button>
 
-      <!-- Emergency Stop Row (shown ONLY when current tab is actively controlled by AI) -->
+      <!-- Current Tab Takeover / Copy Prompt / Emergency Stop Row -->
       <div class="stop-row hidden" id="tab-action-wrap">
-        <button class="btn btn-danger-outline btn-full" id="btn-toggle-tab" type="button"></button>
+        <div class="tab-action-group" id="tab-action-group">
+          <button class="btn btn-primary btn-full hidden" id="btn-copy-tab-prompt" type="button"></button>
+          <button class="btn btn-danger-outline btn-full" id="btn-toggle-tab" type="button"></button>
+        </div>
         <div class="tab-current-note hidden" id="lbl-tab-managed-note"></div>
       </div>
 

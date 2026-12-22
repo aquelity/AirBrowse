@@ -9,6 +9,8 @@ export function buildScriptViews(params: {
     const ABOUT_LINKS = ${safeLinksJson};
     let fbConfig = null;
     let fbConfigLocale = '';
+    let fbConfigPromise = null;
+    let fbConfigPromiseLocale = '';
     let fbRequestId = '';
     function newClientUuid() {
       if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -18,6 +20,68 @@ export function buildScriptViews(params: {
         const r = (Math.random() * 16) | 0;
         return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
       });
+    }
+    function extractFeedbackError(data, fallback) {
+      if (data && typeof data === 'object') {
+        if (typeof data.message === 'string' && data.message.trim()) return data.message.trim();
+        if (data.error && typeof data.error === 'object') {
+          if (typeof data.error.message === 'string' && data.error.message.trim()) return data.error.message.trim();
+          if (typeof data.error.code === 'string' && data.error.code.trim()) return data.error.code.trim();
+        }
+        if (typeof data.error === 'string' && data.error.trim()) return data.error.trim();
+      }
+      return fallback;
+    }
+    function extractFeedbackErrorCode(data) {
+      if (!data || typeof data !== 'object') return '';
+      if (typeof data.code === 'string') return data.code;
+      if (data.error && typeof data.error === 'object' && typeof data.error.code === 'string') return data.error.code;
+      if (typeof data.error === 'string') return data.error;
+      return '';
+    }
+    function applyFeedbackConfigFields(cfg, isZh) {
+      const cats = Array.isArray(cfg && cfg.categories) ? cfg.categories : [];
+      const catWrap = document.getElementById('fb-cat-wrap');
+      const catSel = document.getElementById('fb-category');
+      const prevCat = catSel ? catSel.value : '';
+      if (cats.length > 0) {
+        catSel.innerHTML = cats.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.label || c.name || c.id) + '</option>').join('');
+        if (prevCat && cats.some((c) => String(c.id) === prevCat)) catSel.value = prevCat;
+        catWrap.classList.remove('hidden');
+      } else {
+        catWrap.classList.add('hidden');
+      }
+      const fields = Array.isArray(cfg && cfg.fields) ? cfg.fields : [];
+      const contactField = fields.find((f) => f && f.enabled !== false && (f.key === 'contact' || f.key === 'email'));
+      const contactWrap = document.getElementById('fb-contact-wrap');
+      const contactInput = document.getElementById('fb-contact');
+      const contactLabelEl = document.getElementById('fb-contact-label');
+      if (contactField) {
+        const isReq = contactField.required === true;
+        const isEmail = contactField.key === 'email' || contactField.type === 'email';
+        const baseLabel = contactField.label || (isEmail ? (isZh ? '邮箱' : 'Email') : (isZh ? '联系方式' : 'Contact'));
+        contactWrap.dataset.fieldKey = contactField.key;
+        contactWrap.dataset.fieldRequired = isReq ? '1' : '0';
+        contactWrap.dataset.inputType = isEmail ? 'email' : 'text';
+        contactWrap.dataset.fieldLabel = baseLabel;
+        if (contactLabelEl) {
+          contactLabelEl.textContent = isReq
+            ? (baseLabel + (isZh ? '（必填）' : ' *'))
+            : (baseLabel + (isZh ? '（可选）' : ' (Optional)'));
+        }
+        if (contactInput) {
+          contactInput.type = isEmail ? 'email' : 'text';
+          contactInput.required = isReq;
+          contactInput.placeholder = isEmail
+            ? (isZh ? '例如 name@example.com' : 'e.g. name@example.com')
+            : (isZh ? '邮箱或微信号，方便我们回复你' : 'Email or handle so we can follow up');
+        }
+        contactWrap.classList.remove('hidden');
+      } else {
+        contactWrap.dataset.fieldKey = '';
+        contactWrap.dataset.fieldRequired = '0';
+        contactWrap.classList.add('hidden');
+      }
     }
     async function loadFeedbackConfig(force = false) {
       const isZh = lang === 'zh-CN';
@@ -31,35 +95,54 @@ export function buildScriptViews(params: {
       document.getElementById('fb-message').placeholder = isZh
         ? '请描述你遇到的问题、站点或改进建议...'
         : 'Describe the issue, website, or suggestion...';
-      document.getElementById('fb-contact-label').textContent = isZh ? '联系方式（可选）' : 'Contact (Optional)';
       document.getElementById('btn-fb-submit').textContent = isZh ? '提交反馈' : 'Send Feedback';
-      if (!force && fbConfig && fbConfigLocale === locale) return;
-      try {
-        const cfg = await api('/api/feedback/config?locale=' + locale);
-        fbConfig = cfg;
-        fbConfigLocale = locale;
-        const cats = Array.isArray(cfg.categories) ? cfg.categories : [];
-        const catWrap = document.getElementById('fb-cat-wrap');
-        const catSel = document.getElementById('fb-category');
-        if (cats.length > 0) {
-          catSel.innerHTML = cats.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.label || c.name || c.id) + '</option>').join('');
-          catWrap.classList.remove('hidden');
-        } else {
-          catWrap.classList.add('hidden');
-        }
-        const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
-        const contactField = fields.find((f) => f && f.enabled !== false && (f.key === 'contact' || f.key === 'email'));
-        const contactWrap = document.getElementById('fb-contact-wrap');
-        if (contactField) {
-          contactWrap.dataset.fieldKey = contactField.key;
-          document.getElementById('fb-contact-label').textContent = contactField.label || (isZh ? '联系方式（可选）' : 'Contact (Optional)');
-          contactWrap.classList.remove('hidden');
-        } else {
-          contactWrap.classList.add('hidden');
-        }
-      } catch (_) {
-        fbConfig = null;
+      if (!force && fbConfig && fbConfigLocale === locale) {
+        applyFeedbackConfigFields(fbConfig, isZh);
+        return fbConfig;
       }
+      if (!force && fbConfigPromise && fbConfigPromiseLocale === locale) {
+        return fbConfigPromise;
+      }
+      const fbCard = document.getElementById('sec-feedback-card');
+      const dialog = fbCard && fbCard.closest ? fbCard.closest('dialog') : null;
+      const statusEl = document.getElementById('fb-status');
+      const btn = document.getElementById('btn-fb-submit');
+      const showLoading = Boolean(dialog && dialog.open && !fbConfig);
+      if (showLoading) {
+        if (statusEl) {
+          statusEl.className = 'badge badge-muted';
+          statusEl.textContent = isZh ? '正在加载反馈表单...' : 'Loading feedback form...';
+          statusEl.classList.remove('hidden');
+        }
+        if (btn) btn.disabled = true;
+      }
+      fbConfigPromiseLocale = locale;
+      const run = (async () => {
+        try {
+          const cfg = await api('/api/feedback/config?locale=' + locale);
+          fbConfig = cfg;
+          fbConfigLocale = locale;
+          applyFeedbackConfigFields(cfg, isZh);
+          if (showLoading && statusEl) statusEl.classList.add('hidden');
+          return cfg;
+        } catch (_) {
+          fbConfig = null;
+          if (dialog && dialog.open && statusEl) {
+            statusEl.className = 'badge badge-amber';
+            statusEl.textContent = isZh ? '暂时无法连接反馈服务，请检查网络后重试' : 'Unable to reach feedback service; please retry';
+            statusEl.classList.remove('hidden');
+          }
+          return null;
+        } finally {
+          if (fbConfigPromise === run) {
+            fbConfigPromise = null;
+            fbConfigPromiseLocale = '';
+          }
+          if (showLoading && btn) btn.disabled = false;
+        }
+      })();
+      fbConfigPromise = run;
+      return run;
     }
     async function submitFeedback() {
       const isZh = lang === 'zh-CN';
@@ -74,23 +157,49 @@ export function buildScriptViews(params: {
         statusEl.classList.remove('hidden');
         return;
       }
-      if (!fbConfig) await loadFeedbackConfig(true);
+      const hadConfigBefore = Boolean(fbConfig && fbConfigLocale === locale);
+      if (!hadConfigBefore) await loadFeedbackConfig(true);
       if (!fbConfig) {
         statusEl.className = 'badge badge-amber';
         statusEl.textContent = isZh ? '暂时无法连接反馈服务，请检查网络后重试' : 'Unable to reach feedback service; please retry';
         statusEl.classList.remove('hidden');
         return;
       }
+      const catWrap = document.getElementById('fb-cat-wrap');
+      const contactWrap = document.getElementById('fb-contact-wrap');
+      if (!hadConfigBefore && (!catWrap.classList.contains('hidden') || !contactWrap.classList.contains('hidden'))) {
+        statusEl.className = 'badge badge-amber';
+        statusEl.textContent = isZh ? '表单项已加载，请确认反馈分类与联系方式后再点提交' : 'Form fields loaded; please check category & contact before sending';
+        statusEl.classList.remove('hidden');
+        return;
+      }
+      const contactKey = contactWrap.dataset.fieldKey;
+      const contactRequired = contactWrap.dataset.fieldRequired === '1';
+      const contactInputType = contactWrap.dataset.inputType || 'text';
+      const contactLabel = contactWrap.dataset.fieldLabel || (isZh ? '联系方式' : 'Contact');
+      const contactVal = (document.getElementById('fb-contact').value || '').trim();
+      if (!contactWrap.classList.contains('hidden')) {
+        if (contactRequired && !contactVal) {
+          statusEl.className = 'badge badge-amber';
+          statusEl.textContent = isZh ? ('请填写' + contactLabel) : ('Please enter ' + contactLabel);
+          statusEl.classList.remove('hidden');
+          document.getElementById('fb-contact').focus();
+          return;
+        }
+        if (contactVal && contactInputType === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactVal)) {
+          statusEl.className = 'badge badge-amber';
+          statusEl.textContent = isZh ? '邮箱格式无效，请输入正确的邮箱地址' : 'Invalid email format; please enter a valid email address';
+          statusEl.classList.remove('hidden');
+          document.getElementById('fb-contact').focus();
+          return;
+        }
+      }
       if (!fbRequestId) fbRequestId = newClientUuid();
       const fieldsPayload = { message };
-      const catWrap = document.getElementById('fb-cat-wrap');
       if (!catWrap.classList.contains('hidden')) {
         const catVal = document.getElementById('fb-category').value;
         if (catVal) fieldsPayload.category_id = catVal;
       }
-      const contactWrap = document.getElementById('fb-contact-wrap');
-      const contactKey = contactWrap.dataset.fieldKey;
-      const contactVal = (document.getElementById('fb-contact').value || '').trim();
       if (!contactWrap.classList.contains('hidden') && contactKey && contactVal) {
         fieldsPayload[contactKey] = contactVal;
       }
@@ -118,7 +227,7 @@ export function buildScriptViews(params: {
           statusEl.textContent = isZh ? '提交成功，感谢你的反馈' : 'Feedback submitted — thank you';
           statusEl.classList.remove('hidden');
         } else if (res.status === 409) {
-          const code = String(data.code || data.error || '');
+          const code = extractFeedbackErrorCode(data);
           if (code.includes('IDEMPOTENCY_CONFLICT')) {
             fbRequestId = newClientUuid();
             statusEl.textContent = isZh ? '请求标识已刷新，请再次点击提交' : 'Request ID refreshed; please click Send again';
@@ -135,7 +244,7 @@ export function buildScriptViews(params: {
           statusEl.classList.remove('hidden');
         } else {
           statusEl.className = 'badge badge-amber';
-          statusEl.textContent = data.message || data.error || (isZh ? '提交失败，请稍后重试' : 'Submission failed; please retry');
+          statusEl.textContent = extractFeedbackError(data, isZh ? '提交失败，请稍后重试' : 'Submission failed; please retry');
           statusEl.classList.remove('hidden');
         }
       } catch (_) {
@@ -613,6 +722,34 @@ export function buildScriptViews(params: {
       host.querySelectorAll('[data-install-agent]').forEach((btn) => {
         btn.onclick = () => installAgent(btn.dataset.installAgent, btn);
       });
+      renderFirstTestPrompt();
+    }
+
+    function renderFirstTestPrompt() {
+      const codeEl = document.getElementById('mcp-first-prompt-code');
+      const pillEl = document.getElementById('mcp-first-prompt-detected');
+      if (!codeEl) return;
+      const L = t();
+      const activeAgents = (latestAgents || []).filter((a) => a.detected || a.installed);
+      const chatOnlyIds = new Set(['claude-desktop']);
+      if (!firstPromptModeManual && activeAgents.length > 0) {
+        const hasCoding = activeAgents.some((a) => !chatOnlyIds.has(a.id));
+        firstPromptMode = hasCoding ? 'coding' : 'chat';
+      }
+      if (pillEl) {
+        if (activeAgents.length > 0) {
+          const names = activeAgents.slice(0, 3).map((a) => a.name || a.id);
+          const suffix = activeAgents.length > 3 ? (' +' + (activeAgents.length - 3)) : '';
+          pillEl.textContent = L.mcpFirstPromptDetected(names.join(' / ') + suffix);
+          pillEl.classList.remove('hidden');
+        } else {
+          pillEl.classList.add('hidden');
+        }
+      }
+      document.querySelectorAll('#mcp-first-prompt-mode .seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mode === firstPromptMode);
+      });
+      codeEl.textContent = firstPromptMode === 'chat' ? L.mcpFirstPromptChat : L.mcpFirstPromptCoding;
     }
 
     async function loadAgentsStatus() {

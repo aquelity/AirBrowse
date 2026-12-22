@@ -412,6 +412,12 @@ describe('telemetry and i18n modules', () => {
     expect(traces[0].status).toBe('ambiguous');
     expect(traces[0].savedBytes).toBe(9500);
     expect(traces[0].reductionPct).toBe(95);
+    expect(traces[0].rawSnapshotBytes).toBe(10000);
+    expect(traces[0].returnedBytes).toBe(500);
+    expect(traces[0].estimatedRawTokens).toBe(2500);
+    expect(traces[0].estimatedActualTokens).toBe(125);
+    expect(traces[0].estimatedSavedTokens).toBe(2375);
+    expect(traces[0].savedMainModelTurns).toBe(0);
     expect(traces[1].domain).toBe('(local/hidden)');
     expect(traces[1].model).toBe('deterministic');
 

@@ -21,6 +21,8 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
     let breakdownDim = 'byTool';
     let traceFilter = 'all';
     let mcpClientPreset = 'claude-code';
+    let firstPromptMode = 'coding';
+    let firstPromptModeManual = false;
     let latestStats = null;
     let latestSeries = [];
     let latestRecentDistill = [];
@@ -184,6 +186,12 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         traceStatusActionFailed: '操作失败',
         traceStatusNoKey: '未配密钥',
         traceStatusProviderErr: '判断服务异常',
+        traceExpandHint: '点击展开单次任务对比',
+        traceDetailTitle: '单次任务 tokens 节省对比',
+        traceDetailNative: '原生全量快照（估算）',
+        traceDetailAirbrowse: 'AirBrowse 本地 DOM 蒸馏',
+        traceDetailSaved: (saved, pct) => '本次省下 ' + saved + ' tokens（压缩 ' + pct + '%）',
+        traceDetailSavedTurns: (n) => '省下主 AI 轮次：' + n + ' 轮',
         dirtyBadge: '有未保存修改',
         anchorProvider: '模型与密钥',
         anchorBrowser: '浏览器与登录态',
@@ -342,6 +350,14 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         mcpToolsDesc: '主 AI 只需调用这 5 个精简工具即可完成浏览、读取、单步、多步连续自动化与会话管理',
         mcpCliTitle: '常用本地命令行指令',
         copyMcp: '复制配置片段',
+        mcpFirstPromptTitle: '首条测试提示词（按客户端定制）',
+        mcpFirstPromptDesc: '配置完成后，直接将下方提示词发给主 AI，立即验证 AirBrowse 是否已生效。',
+        mcpFirstPromptDetected: (names) => '已识别：' + names,
+        mcpFirstPromptModeCoding: '开发调试（IDE / CLI）',
+        mcpFirstPromptModeChat: '网页阅读（对话客户端）',
+        mcpFirstPromptCoding: '用 AirBrowse 打开我本地正在调试的页面（例如 http://localhost:3000），读取 Console 报错和失败的 Network 请求，帮我总结根因和修复建议。',
+        mcpFirstPromptChat: '用 AirBrowse 打开 https://news.ycombinator.com，直接提取首页前 5 条热门主题的标题、核心看点和链接，用简明中文总结给我。',
+        copyFirstPrompt: '复制测试提示词',
         discard: '放弃修改',
         saveConfig: '保存配置',
         toastSaved: '配置已保存并立即生效',
@@ -569,6 +585,12 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         traceStatusActionFailed: 'Action Failed',
         traceStatusNoKey: 'No API Key',
         traceStatusProviderErr: 'AI Unavailable',
+        traceExpandHint: 'Click to inspect token comparison',
+        traceDetailTitle: 'Per-Task Token Savings Comparison',
+        traceDetailNative: 'Native Full Snapshot (est.)',
+        traceDetailAirbrowse: 'AirBrowse Local DOM Distill',
+        traceDetailSaved: (saved, pct) => 'Saved ' + saved + ' tokens (' + pct + '% reduction)',
+        traceDetailSavedTurns: (n) => 'Saved Main AI turns: ' + n,
         dirtyBadge: 'Unsaved Changes',
         anchorProvider: 'Provider & Key',
         anchorBrowser: 'Browser & Session',
@@ -727,6 +749,14 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         mcpToolsDesc: 'Your Main AI only needs these 5 tools for navigation, reading, single-step, chained automation, and session management',
         mcpCliTitle: 'Common Local CLI Commands',
         copyMcp: 'Copy Snippet',
+        mcpFirstPromptTitle: 'First Test Prompt (Tailored to Your Client)',
+        mcpFirstPromptDesc: 'After connecting, paste this prompt into your Main AI to verify AirBrowse right away.',
+        mcpFirstPromptDetected: (names) => 'Detected: ' + names,
+        mcpFirstPromptModeCoding: 'Dev & Debug (IDE / CLI)',
+        mcpFirstPromptModeChat: 'Web Reading (Chat Client)',
+        mcpFirstPromptCoding: 'Use AirBrowse to open my local dev page (e.g. http://localhost:3000), inspect Console errors and failed Network requests, and summarize the root cause and fix.',
+        mcpFirstPromptChat: 'Use AirBrowse to open https://news.ycombinator.com, extract the top 5 front-page stories with links, and give me a concise summary.',
+        copyFirstPrompt: 'Copy Test Prompt',
         discard: 'Discard',
         saveConfig: 'Save Config',
         toastSaved: 'Configuration saved and active',
@@ -1048,6 +1078,17 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
       });
       document.getElementById('mcp-oneclick-title').textContent = L.mcpOneclickTitle;
       document.getElementById('mcp-oneclick-desc').textContent = L.mcpOneclickDesc;
+      const fpTitle = document.getElementById('mcp-first-prompt-title');
+      if (fpTitle) fpTitle.textContent = L.mcpFirstPromptTitle;
+      const fpDesc = document.getElementById('mcp-first-prompt-desc');
+      if (fpDesc) fpDesc.textContent = L.mcpFirstPromptDesc;
+      const fpCoding = document.getElementById('mcp-first-mode-coding');
+      if (fpCoding) fpCoding.textContent = L.mcpFirstPromptModeCoding;
+      const fpChat = document.getElementById('mcp-first-mode-chat');
+      if (fpChat) fpChat.textContent = L.mcpFirstPromptModeChat;
+      const fpCopy = document.getElementById('btn-copy-first-prompt');
+      if (fpCopy && !fpCopy.classList.contains('btn-copied')) fpCopy.textContent = L.copyFirstPrompt;
+      if (typeof renderFirstTestPrompt === 'function') renderFirstTestPrompt();
       document.getElementById('lbl-include-rules').textContent = L.lblIncludeRules;
       document.getElementById('sub-include-rules').textContent = L.subIncludeRules;
       document.getElementById('mcp-title').textContent = L.mcpTitle;

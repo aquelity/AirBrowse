@@ -994,6 +994,8 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
       return { cls: 'err', text: status || 'error' };
     }
 
+    let expandedTraceKey = null;
+
     function renderRecentTraces() {
       const tbody = document.getElementById('trace-tbody');
       if (!tbody) return;
@@ -1005,7 +1007,9 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px 12px;">' + esc(emptyMsg) + '</td></tr>';
         return;
       }
-      tbody.innerHTML = rows.map((r) => {
+      tbody.innerHTML = rows.map((r, idx) => {
+        const rowKey = String(r.ts || '') + '|' + String(r.tool || '') + '|' + String(idx);
+        const isExpanded = expandedTraceKey === rowKey;
         let pathCls = 'det';
         let pathText = L.tracePathDet;
         if (r.decisionCalls > 0 && r.deterministicSteps > 0) {
@@ -1020,9 +1024,9 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
         }
         const st = formatTraceStatus(r.status, L);
         const stepsBadge = r.stepsExecuted > 1 ? (' <span style="color:var(--muted);font-size:11px;">(' + r.stepsExecuted + 's)</span>') : '';
-        return (
-          '<tr>' +
-            '<td class="mono" style="font-size:12px;color:var(--muted);white-space:nowrap;">' + esc(fmtTraceTime(r.ts)) + '</td>' +
+        const mainRow = (
+          '<tr class="trace-row-expandable' + (isExpanded ? ' expanded' : '') + '" data-trace-key="' + esc(rowKey) + '" title="' + esc(L.traceExpandHint || '') + '">' +
+            '<td class="mono" style="font-size:12px;color:var(--muted);white-space:nowrap;"><span class="trace-chevron">&#9654;</span>' + esc(fmtTraceTime(r.ts)) + '</td>' +
             '<td class="mono" style="font-weight:500;white-space:nowrap;">' + esc(r.tool) + stepsBadge + '</td>' +
             '<td class="mono" style="font-size:12px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(r.domain) + '">' + esc(r.domain) + '</td>' +
             '<td><span class="trace-pill ' + pathCls + '">' + esc(pathText) + '</span></td>' +
@@ -1031,7 +1035,50 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
             '<td class="right"><span class="trace-status ' + st.cls + '">' + esc(st.text) + '</span></td>' +
           '</tr>'
         );
+        if (!isExpanded) return mainRow;
+        const rawTok = Math.max(0, Math.round(r.estimatedRawTokens || 0));
+        const actTok = Math.max(0, Math.round(r.estimatedActualTokens || 0));
+        const savedTok = Math.max(0, Math.round(r.estimatedSavedTokens || 0));
+        const actPct = rawTok > 0 ? Math.max(2, Math.min(100, Math.round((actTok / rawTok) * 100))) : (actTok > 0 ? 100 : 0);
+        const nativePct = rawTok > 0 ? 100 : 0;
+        const savedTurnsText = r.savedMainModelTurns > 0 ? ('<span>' + esc(L.traceDetailSavedTurns(r.savedMainModelTurns)) + '</span>') : '';
+        const detailRow = (
+          '<tr class="trace-detail-row">' +
+            '<td colspan="7">' +
+              '<div class="trace-compare-box">' +
+                '<div class="trace-compare-head">' +
+                  '<span class="trace-compare-title">' + esc(L.traceDetailTitle) + '</span>' +
+                  '<span class="trace-compare-summary num">' + esc(L.traceDetailSaved(savedTok.toLocaleString(), r.reductionPct.toFixed(1))) + '</span>' +
+                '</div>' +
+                '<div class="trace-compare-bars">' +
+                  '<div class="trace-compare-line">' +
+                    '<span class="trace-compare-lbl">' + esc(L.traceDetailNative) + '</span>' +
+                    '<span class="trace-compare-track"><span class="trace-compare-fill native" style="width:' + nativePct + '%"></span></span>' +
+                    '<span class="trace-compare-val num">' + rawTok.toLocaleString() + ' tokens</span>' +
+                  '</div>' +
+                  '<div class="trace-compare-line">' +
+                    '<span class="trace-compare-lbl">' + esc(L.traceDetailAirbrowse) + '</span>' +
+                    '<span class="trace-compare-track"><span class="trace-compare-fill airbrowse" style="width:' + actPct + '%"></span></span>' +
+                    '<span class="trace-compare-val num">' + actTok.toLocaleString() + ' tokens</span>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="trace-compare-meta">' +
+                  '<span class="mono">' + esc(fmtBytes(r.rawSnapshotBytes || 0)) + ' &rarr; ' + esc(fmtBytes(r.returnedBytes || 0)) + '</span>' +
+                  savedTurnsText +
+                '</div>' +
+              '</div>' +
+            '</td>' +
+          '</tr>'
+        );
+        return mainRow + detailRow;
       }).join('');
+      tbody.querySelectorAll('.trace-row-expandable').forEach((tr) => {
+        tr.onclick = () => {
+          const key = tr.dataset.traceKey;
+          expandedTraceKey = expandedTraceKey === key ? null : key;
+          renderRecentTraces();
+        };
+      });
     }
 
     function renderBreakdownTable() {

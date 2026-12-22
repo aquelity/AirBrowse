@@ -360,4 +360,20 @@ describe('dashboard HTML regression guards', () => {
     expect(scriptMatch).not.toBeNull();
     expect(() => new Function(scriptMatch![1])).not.toThrow();
   });
+
+  it('includes AB-049 expandable trace comparison and AB-051 first test prompt UI', () => {
+    const html = buildDashboardHtml({
+      token: 'test-token',
+      initialLang: 'zh-CN',
+      version: '1.3.0',
+    });
+    expect(html).toContain('trace-row-expandable');
+    expect(html).toContain('trace-compare-box');
+    expect(html).toContain('traceDetailNative');
+    expect(html).toContain('traceDetailAirbrowse');
+    expect(html).toContain('mcp-first-prompt-card');
+    expect(html).toContain('mcp-first-prompt-mode');
+    expect(html).toContain('btn-copy-first-prompt');
+    expect(html).toContain('function renderFirstTestPrompt(');
+  });
 });

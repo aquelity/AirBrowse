@@ -26,6 +26,216 @@ let lastDiagnostic = {
 
 // Map<tabId, { tabId, title, url, attachedAt }>
 const managedTabs = new Map();
+// Map<tabId, number> — per-tab accumulated saved tokens (resets on detach/close)
+const tabSavedTokens = new Map();
+
+const CAPSULE_HOST_ID = '__airbrowse_takeover_capsule__';
+
+function resolveCapsuleLang() {
+  if (settings.lang === 'zh-CN' || settings.lang === 'en') return settings.lang;
+  return detectBrowserDefaultLang();
+}
+
+function buildCapsuleMountExpr(savedTokens, lang) {
+  const payload = JSON.stringify({
+    savedTokens: Math.max(0, Math.round(Number(savedTokens) || 0)),
+    lang: lang === 'en' ? 'en' : 'zh-CN',
+  });
+  return `(function(opts) {
+    try {
+      if (!document || !document.documentElement) return false;
+      var HOST_ID = '${CAPSULE_HOST_ID}';
+      var lang = opts.lang === 'en' ? 'en' : 'zh-CN';
+      var initialTokens = Math.max(0, Math.round(Number(opts.savedTokens) || 0));
+      function formatTokens(n) {
+        n = Math.max(0, Math.round(Number(n) || 0));
+        if (n >= 1000000) return (n / 1000000).toFixed(2) + 'M';
+        if (n >= 10000) return (n / 1000).toFixed(1) + 'K';
+        return n.toLocaleString();
+      }
+      function getCopy(l) {
+        return l === 'en'
+          ? { status: 'AirBrowse Active', savedPrefix: 'Saved', unit: 'tokens', detach: 'Release', detachTitle: 'Stop AirBrowse from controlling this tab' }
+          : { status: 'AirBrowse 已接管', savedPrefix: '本页省', unit: 'tokens', detach: '解除', detachTitle: '停止 AI 接管当前标签页' };
+      }
+      var existingApi = window.__airbrowseCapsuleApi;
+      var existingHost = document.getElementById(HOST_ID);
+      if (existingHost && existingApi && typeof existingApi.update === 'function') {
+        existingApi.update(initialTokens, 0, lang);
+        return true;
+      }
+      if (existingHost) existingHost.remove();
+      var host = document.createElement('div');
+      host.id = HOST_ID;
+      host.setAttribute('data-airbrowse-overlay', '1');
+      host.style.cssText = 'all:initial;position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:auto;transition:left 240ms cubic-bezier(0.22,1,0.36,1),right 240ms cubic-bezier(0.22,1,0.36,1),transform 240ms cubic-bezier(0.22,1,0.36,1),opacity 180ms ease';
+      var shadow = host.attachShadow({ mode: 'open' });
+      var style = document.createElement('style');
+      style.textContent = ':host{all:initial}.ab-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 8px;border-radius:999px;background:rgba(15,23,42,0.88);color:#f8fafc;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(16,185,129,0.42);box-shadow:0 6px 20px rgba(2,6,23,0.28),inset 0 1px 0 rgba(255,255,255,0.08);font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:12px;line-height:1.2;white-space:nowrap;user-select:none}.ab-logo{width:17px;height:17px;flex-shrink:0;display:block}.ab-dot{width:6px;height:6px;border-radius:50%;background:#10b981;flex-shrink:0;box-shadow:0 0 0 0 rgba(16,185,129,0.65);animation:abPulse 2.1s infinite}@keyframes abPulse{0%{box-shadow:0 0 0 0 rgba(16,185,129,0.65)}70%{box-shadow:0 0 0 6px rgba(16,185,129,0)}100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}}.ab-status{font-weight:600;letter-spacing:-0.01em;color:#f8fafc}.ab-sep{width:1px;height:11px;background:rgba(148,163,184,0.35);flex-shrink:0}.ab-tokens{display:inline-flex;align-items:baseline;gap:3px;color:#cbd5e1;font-size:11.5px}.ab-num{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-variant-numeric:tabular-nums;font-weight:700;color:#34d399;transition:color 220ms ease,text-shadow 220ms ease}.ab-num.is-bump{color:#a7f3d0;text-shadow:0 0 10px rgba(52,211,153,0.75)}.ab-detach{margin-left:2px;border:0;border-radius:999px;padding:2px 8px;font-family:inherit;font-size:11px;font-weight:600;background:rgba(255,255,255,0.10);color:#e2e8f0;cursor:pointer;transition:background-color 140ms ease,color 140ms ease}.ab-detach:hover{background:rgba(239,68,68,0.85);color:#ffffff}';
+      var copy = getCopy(lang);
+      var pill = document.createElement('div');
+      pill.className = 'ab-pill';
+      var logoWrap = document.createElement('span');
+      logoWrap.innerHTML = '<svg class="ab-logo" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="24" height="24" rx="6" fill="url(#abg)"/><path d="M6.8 16.8L11.1 6.8C11.4 6.1 12.6 6.1 12.9 6.8L17.2 16.8" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.8 13.4H15.2" stroke="#a7f3d0" stroke-width="1.9" stroke-linecap="round"/><defs><linearGradient id="abg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop stop-color="#10b981"/><stop offset="1" stop-color="#047857"/></linearGradient></defs></svg>';
+      var dot = document.createElement('span');
+      dot.className = 'ab-dot';
+      var statusEl = document.createElement('span');
+      statusEl.className = 'ab-status';
+      statusEl.textContent = copy.status;
+      var sep = document.createElement('span');
+      sep.className = 'ab-sep';
+      var tokWrap = document.createElement('span');
+      tokWrap.className = 'ab-tokens';
+      var prefixEl = document.createElement('span');
+      prefixEl.textContent = copy.savedPrefix;
+      var numEl = document.createElement('span');
+      numEl.className = 'ab-num';
+      numEl.textContent = formatTokens(initialTokens);
+      var unitEl = document.createElement('span');
+      unitEl.textContent = copy.unit;
+      tokWrap.appendChild(prefixEl);
+      tokWrap.appendChild(numEl);
+      tokWrap.appendChild(unitEl);
+      var detachBtn = document.createElement('button');
+      detachBtn.type = 'button';
+      detachBtn.className = 'ab-detach';
+      detachBtn.textContent = copy.detach;
+      detachBtn.title = copy.detachTitle;
+      detachBtn.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        try {
+          if (typeof window.__airbrowseCapsuleAction === 'function') window.__airbrowseCapsuleAction('detach');
+        } catch (e) {}
+      });
+      pill.appendChild(logoWrap.firstChild);
+      pill.appendChild(dot);
+      pill.appendChild(statusEl);
+      pill.appendChild(sep);
+      pill.appendChild(tokWrap);
+      pill.appendChild(detachBtn);
+      var dodged = false;
+      var dodgeCooldownUntil = 0;
+      pill.addEventListener('mouseenter', function(ev) {
+        if (ev.target === detachBtn) return;
+        var now = Date.now();
+        if (now < dodgeCooldownUntil) return;
+        if (!dodged) {
+          dodged = true;
+          dodgeCooldownUntil = now + 900;
+          host.style.left = 'auto';
+          host.style.right = '14px';
+          host.style.transform = 'none';
+        }
+      });
+      pill.addEventListener('mouseleave', function() {
+        if (dodged) {
+          setTimeout(function() {
+            if (!pill.matches(':hover')) {
+              dodged = false;
+              host.style.right = 'auto';
+              host.style.left = '50%';
+              host.style.transform = 'translateX(-50%)';
+            }
+          }, 2600);
+        }
+      });
+      shadow.appendChild(style);
+      shadow.appendChild(pill);
+      document.documentElement.appendChild(host);
+      var currentValue = initialTokens;
+      var animFrame = 0;
+      var bumpTimer = 0;
+      function animateTo(targetVal, delta) {
+        targetVal = Math.max(0, Math.round(Number(targetVal) || 0));
+        if (animFrame) { cancelAnimationFrame(animFrame); animFrame = 0; }
+        if (delta > 0) {
+          numEl.classList.add('is-bump');
+          if (bumpTimer) clearTimeout(bumpTimer);
+          bumpTimer = setTimeout(function() { numEl.classList.remove('is-bump'); }, 520);
+        }
+        if (targetVal === currentValue) { numEl.textContent = formatTokens(targetVal); return; }
+        var fromVal = currentValue;
+        var startTs = performance.now();
+        var duration = 420;
+        function tick(now) {
+          var p = Math.min(1, (now - startTs) / duration);
+          var eased = 1 - Math.pow(1 - p, 3);
+          var val = Math.round(fromVal + (targetVal - fromVal) * eased);
+          currentValue = val;
+          numEl.textContent = formatTokens(val);
+          if (p < 1) { animFrame = requestAnimationFrame(tick); } else { currentValue = targetVal; numEl.textContent = formatTokens(targetVal); animFrame = 0; }
+        }
+        animFrame = requestAnimationFrame(tick);
+      }
+      window.__airbrowseCapsuleApi = {
+        update: function(nextTotal, delta, nextLang) {
+          if (nextLang === 'zh-CN' || nextLang === 'en') {
+            var nextCopy = getCopy(nextLang);
+            statusEl.textContent = nextCopy.status;
+            prefixEl.textContent = nextCopy.savedPrefix;
+            unitEl.textContent = nextCopy.unit;
+            detachBtn.textContent = nextCopy.detach;
+            detachBtn.title = nextCopy.detachTitle;
+          }
+          var target = typeof nextTotal === 'number' && !isNaN(nextTotal) ? nextTotal : currentValue + Math.max(0, Math.round(Number(delta) || 0));
+          animateTo(target, Math.max(0, Math.round(Number(delta) || 0)));
+        },
+        setVisible: function(visible) { host.style.display = visible ? '' : 'none'; },
+        remove: function() { if (animFrame) cancelAnimationFrame(animFrame); if (bumpTimer) clearTimeout(bumpTimer); host.remove(); try { delete window.__airbrowseCapsuleApi; } catch (e) {} }
+      };
+      return true;
+    } catch (e) { return false; }
+  })(${payload})`;
+}
+
+async function mountCapsuleOnTab(tabId) {
+  if (!managedTabs.has(tabId)) return;
+  const savedTokens = tabSavedTokens.get(tabId) || 0;
+  const lang = resolveCapsuleLang();
+  await chrome.debugger.sendCommand({ tabId }, 'Runtime.enable', {}).catch(() => {});
+  await chrome.debugger.sendCommand({ tabId }, 'Runtime.addBinding', { name: '__airbrowseCapsuleAction' }).catch(() => {});
+  await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
+    expression: buildCapsuleMountExpr(savedTokens, lang),
+    returnByValue: true,
+  }).catch(() => {});
+}
+
+async function updateCapsuleOnTab(tabId, savedTokens, delta, lang) {
+  if (!managedTabs.has(tabId)) return;
+  const current = tabSavedTokens.get(tabId) || 0;
+  const safeDelta = Math.max(0, Math.round(Number(delta) || 0));
+  const nextTotal = typeof savedTokens === 'number' && !Number.isNaN(savedTokens)
+    ? Math.max(current, Math.round(savedTokens))
+    : current + safeDelta;
+  tabSavedTokens.set(tabId, nextTotal);
+  const effectiveLang = lang === 'en' || lang === 'zh-CN' ? lang : resolveCapsuleLang();
+  const expr = `(function(){ var api = window.__airbrowseCapsuleApi; if (api && typeof api.update === 'function') { api.update(${nextTotal}, ${safeDelta}, ${JSON.stringify(effectiveLang)}); return true; } return false; })()`;
+  const res = await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
+    expression: expr,
+    returnByValue: true,
+  }).catch(() => null);
+  if (!res || !res.result || res.result.value !== true) {
+    await mountCapsuleOnTab(tabId);
+  }
+}
+
+async function setCapsuleVisibleOnTab(tabId, visible) {
+  if (!managedTabs.has(tabId)) return;
+  const expr = `(function(){ var api = window.__airbrowseCapsuleApi; if (api && typeof api.setVisible === 'function') { api.setVisible(${visible ? 'true' : 'false'}); return true; } var h = document.getElementById('${CAPSULE_HOST_ID}'); if (h) { h.style.display = ${visible ? "''" : "'none'"}; return true; } return false; })()`;
+  await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
+    expression: expr,
+    returnByValue: true,
+  }).catch(() => {});
+}
+
+async function removeCapsuleOnTab(tabId) {
+  const expr = `(function(){ var api = window.__airbrowseCapsuleApi; if (api && typeof api.remove === 'function') { api.remove(); return true; } var h = document.getElementById('${CAPSULE_HOST_ID}'); if (h) { h.remove(); return true; } return false; })()`;
+  await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
+    expression: expr,
+    returnByValue: true,
+  }).catch(() => {});
+}
 
 function isAttachableUrl(url) {
   if (!url || typeof url !== 'string') return false;
@@ -306,13 +516,21 @@ async function attachTab(tabId) {
       url: effectiveUrl,
       attachedAt: new Date().toISOString(),
     });
+    if (!tabSavedTokens.has(tabId)) {
+      tabSavedTokens.set(tabId, 0);
+    }
+    void mountCapsuleOnTab(tabId);
     pushStateToBridge();
+  } else {
+    void mountCapsuleOnTab(tabId);
   }
   return managedTabs.get(tabId);
 }
 
 async function detachTab(tabId) {
+  tabSavedTokens.delete(tabId);
   if (managedTabs.has(tabId)) {
+    await removeCapsuleOnTab(tabId);
     managedTabs.delete(tabId);
     try {
       await chrome.debugger.detach({ tabId });
@@ -529,6 +747,7 @@ async function handleBridgeCommand(msg) {
       if (cdpMethod === 'Page.captureScreenshot') {
         let prevActiveTabId = null;
         try {
+          await setCapsuleVisibleOnTab(targetTabId, false);
           const targetTab = await chrome.tabs.get(targetTabId).catch(() => null);
           if (targetTab && !targetTab.active && targetTab.windowId !== undefined) {
             const [prevActive] = await chrome.tabs.query({ active: true, windowId: targetTab.windowId });
@@ -537,6 +756,8 @@ async function handleBridgeCommand(msg) {
             }
             await chrome.tabs.update(targetTabId, { active: true }).catch(() => {});
             await new Promise((resolve) => setTimeout(resolve, 60));
+          } else {
+            await new Promise((resolve) => setTimeout(resolve, 25));
           }
           result = await chrome.debugger.sendCommand(
             { tabId: targetTabId },
@@ -544,6 +765,7 @@ async function handleBridgeCommand(msg) {
             params.params || {}
           );
         } finally {
+          await setCapsuleVisibleOnTab(targetTabId, true);
           if (prevActiveTabId !== null) {
             await chrome.tabs.update(prevActiveTabId, { active: true }).catch(() => {});
           }
@@ -555,6 +777,11 @@ async function handleBridgeCommand(msg) {
           params.params || {}
         );
       }
+    } else if (method === 'updateTabCapsule') {
+      const targetTabId = Number(params.tabId);
+      if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
+      await updateCapsuleOnTab(targetTabId, params.savedTokens, params.delta, params.lang);
+      result = { tabId: targetTabId, savedTokens: tabSavedTokens.get(targetTabId) || 0 };
     } else if (method === 'setAllowAiControl') {
       await saveSettings({ allowAiControl: Boolean(params.allowAiControl) });
       result = { allowAiControl: settings.allowAiControl };
@@ -853,15 +1080,32 @@ async function openLocalConsole(tab) {
   return { ok: false };
 }
 
+// Handle one-click detach from the injected Shadow DOM takeover capsule via CDP Runtime.bindingCalled
+chrome.debugger.onEvent.addListener((source, method, params) => {
+  if (
+    method === 'Runtime.bindingCalled' &&
+    source.tabId !== undefined &&
+    params &&
+    params.name === '__airbrowseCapsuleAction' &&
+    params.payload === 'detach'
+  ) {
+    void detachTab(source.tabId);
+  }
+});
+
 // Keep managedTabs synchronized with browser lifecycle
 chrome.debugger.onDetach.addListener((source) => {
-  if (source.tabId !== undefined && managedTabs.has(source.tabId)) {
-    managedTabs.delete(source.tabId);
-    pushStateToBridge();
+  if (source.tabId !== undefined) {
+    tabSavedTokens.delete(source.tabId);
+    if (managedTabs.has(source.tabId)) {
+      managedTabs.delete(source.tabId);
+      pushStateToBridge();
+    }
   }
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  tabSavedTokens.delete(tabId);
   if (managedTabs.has(tabId)) {
     managedTabs.delete(tabId);
     pushStateToBridge();
@@ -883,6 +1127,9 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
       url: nextUrl || entry.url,
     });
     pushStateToBridge();
+  }
+  if (changeInfo.status === 'complete') {
+    void mountCapsuleOnTab(tabId);
   }
 });
 
@@ -1075,10 +1322,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
       if (managedTabs.has(activeTab.id)) {
         await detachTab(activeTab.id);
-        sendResponse({ ok: true, managed: false, managedTabs: serializeManagedTabs() });
+        sendResponse({ ok: true, managed: false, tabId: activeTab.id, managedTabs: serializeManagedTabs() });
       } else {
         await attachTab(activeTab.id);
-        sendResponse({ ok: true, managed: true, managedTabs: serializeManagedTabs() });
+        sendResponse({
+          ok: true,
+          managed: true,
+          tabId: activeTab.id,
+          title: activeTab.title || '',
+          url: activeTab.url || '',
+          managedTabs: serializeManagedTabs(),
+        });
       }
       return;
     }

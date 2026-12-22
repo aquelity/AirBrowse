@@ -620,6 +620,22 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
         <div style="margin-top:6px;"><span class="badge badge-green hidden" id="agent-install-status"></span></div>
       </div>
 
+      <div class="card settings-card" id="mcp-first-prompt-card">
+        <div id="mcp-first-prompt-head">
+          <h3 id="mcp-first-prompt-title"></h3>
+          <span class="badge badge-green first-prompt-pill hidden" id="mcp-first-prompt-detected"></span>
+        </div>
+        <p class="settings-desc" id="mcp-first-prompt-desc"></p>
+        <div class="segmented" id="mcp-first-prompt-mode" style="margin-bottom:12px;">
+          <button class="seg-btn active" type="button" id="mcp-first-mode-coding" data-mode="coding"></button>
+          <button class="seg-btn" type="button" id="mcp-first-mode-chat" data-mode="chat"></button>
+        </div>
+        <pre class="code-box" id="mcp-first-prompt-code"></pre>
+        <div class="test-bar">
+          <button class="btn btn-primary" type="button" id="btn-copy-first-prompt"></button>
+        </div>
+      </div>
+
       <div class="card settings-card">
         <h3 id="mcp-title"></h3>
         <p class="settings-desc" id="mcp-desc"></p>

@@ -73,8 +73,14 @@ export interface RecentTraceItem {
   decisionCalls: number;
   provider: string;
   model: string;
+  rawSnapshotBytes: number;
+  returnedBytes: number;
   savedBytes: number;
   reductionPct: number;
+  savedMainModelTurns: number;
+  estimatedRawTokens: number;
+  estimatedActualTokens: number;
+  estimatedSavedTokens: number;
   latencyMs: number;
 }
 

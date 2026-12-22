@@ -20,6 +20,19 @@ import {
   readSharedRuntime,
   writeSharedRuntime,
 } from './shared-runtime.js';
+import {
+  mountTakeoverCapsule,
+  setTakeoverCapsuleVisible,
+  updateTakeoverCapsule,
+} from './takeover-capsule.js';
+
+export function parseExtensionTabPageId(pageId?: string): number | null {
+  if (!pageId || typeof pageId !== 'string') return null;
+  const match = /^tab:(\d+)$/.exec(pageId.trim());
+  if (!match) return null;
+  const tabId = Number(match[1]);
+  return Number.isInteger(tabId) && tabId > 0 ? tabId : null;
+}
 
 export interface DetectedBrowser {
   available: boolean;
@@ -62,10 +75,12 @@ export interface PageDiagnosticsSummary {
   failedRequests?: string[];
 }
 
-interface PageState {
+export interface PageState {
   pageId: string;
   page: Page;
   observationVersion: number;
+  savedTokens: number;
+  isExtensionPage: boolean;
   lock: Promise<void>;
   nextDiagSeq: number;
   consoleErrors: ConsoleErrorEntry[];
@@ -677,7 +692,7 @@ export class BrowserSessionManager {
     return context;
   }
 
-  private registerPage(page: Page, homeDir: string): PageState {
+  private registerPage(page: Page, homeDir: string, options?: { isExtensionPage?: boolean; lang?: 'zh-CN' | 'en' | 'auto' }): PageState {
     for (const state of this.pages.values()) {
       if (state.page === page) {
         return state;
@@ -685,10 +700,13 @@ export class BrowserSessionManager {
     }
     this.pageCounter += 1;
     const pageId = `page_${this.pageCounter}`;
+    const isExtensionPage = Boolean(options?.isExtensionPage);
     const state: PageState = {
       pageId,
       page,
       observationVersion: 1,
+      savedTokens: 0,
+      isExtensionPage,
       lock: Promise.resolve(),
       nextDiagSeq: 0,
       consoleErrors: [],
@@ -787,6 +805,15 @@ export class BrowserSessionManager {
         state.observationVersion += 1;
       }
     });
+    if (!isExtensionPage) {
+      page.on('load', () => {
+        void mountTakeoverCapsule(page, {
+          savedTokens: state.savedTokens,
+          lang: options?.lang ?? 'zh-CN',
+          showDetach: false,
+        });
+      });
+    }
     page.on('close', () => {
       this.pages.delete(pageId);
       if (this.activePageId === pageId) {
@@ -844,6 +871,89 @@ export class BrowserSessionManager {
     return matched.length > 0 ? matched : undefined;
   }
 
+  async resolvePageId(config: ResolvedConfig, pageId?: string): Promise<string | undefined> {
+    const tabId = parseExtensionTabPageId(pageId);
+    if (tabId === null) {
+      return pageId;
+    }
+    if (this.context && !this.isExtensionSession) {
+      await this.closeSession();
+    }
+    const { client } = await this.ensureExtensionBridge(config, true);
+    this.isExtensionSession = true;
+    this.activeBrowserLabel = 'AirBrowse Companion (Extension)';
+    this.activeSessionKey = `extension:${config.browser.extensionBridgePort}`;
+    this.pruneClosedPages();
+
+    const existing = this.extensionPagesByTabId.get(tabId);
+    if (existing && !existing.page.isClosed() && this.pages.has(existing.pageId)) {
+      this.activePageId = existing.pageId;
+      return existing.pageId;
+    }
+    if (existing) {
+      this.extensionPagesByTabId.delete(tabId);
+    }
+
+    const attached = await client.sendCommand<{ tabId: number; url?: string; title?: string }>(
+      'attachTab',
+      { tabId },
+      5000
+    );
+    const extPage = new ExtensionPage(client, {
+      tabId,
+      url: attached?.url || '',
+      title: attached?.title || '',
+      ownedByAi: false,
+    });
+    const state = this.registerPage(extPage.asPlaywrightPage(), config.homeDir, {
+      isExtensionPage: true,
+      lang: config.ui.lang,
+    });
+    this.extensionPagesByTabId.set(tabId, state);
+    extPage.on('close', () => {
+      this.extensionPagesByTabId.delete(tabId);
+    });
+    this.activePageId = state.pageId;
+    return state.pageId;
+  }
+
+  async recordTabSavedTokens(state: PageState, deltaTokens: number, config: ResolvedConfig): Promise<void> {
+    const safeDelta = Math.max(0, Math.round(deltaTokens));
+    if (safeDelta <= 0) return;
+    state.savedTokens += safeDelta;
+    if (state.isExtensionPage && this.extensionClient) {
+      const maybeExt = state.page as unknown as ExtensionPage;
+      if (typeof maybeExt.tabId === 'number') {
+        await this.extensionClient
+          .sendCommand(
+            'updateTabCapsule',
+            {
+              tabId: maybeExt.tabId,
+              savedTokens: state.savedTokens,
+              delta: safeDelta,
+              lang: config.ui.lang,
+            },
+            1500
+          )
+          .catch(() => {});
+      }
+      return;
+    }
+    await updateTakeoverCapsule(state.page, state.savedTokens, safeDelta, config.ui.lang);
+  }
+
+  async withCapsuleHiddenForScreenshot<T>(page: Page, state: PageState, fn: () => Promise<T>): Promise<T> {
+    if (state.isExtensionPage) {
+      return fn();
+    }
+    await setTakeoverCapsuleVisible(page, false);
+    try {
+      return await fn();
+    } finally {
+      await setTakeoverCapsuleVisible(page, true);
+    }
+  }
+
   async openPage(
     config: ResolvedConfig,
     options: {
@@ -855,8 +965,9 @@ export class BrowserSessionManager {
       cdpUrl?: string;
     }
   ): Promise<{ pageId: string; title: string; url: string; browser: string; isLoginSuspected: boolean }> {
+    const parsedTabId = parseExtensionTabPageId(options.pageId);
     const useExtension =
-      config.browser.mode === 'extension' && !options.browser && !options.cdpUrl;
+      (config.browser.mode === 'extension' || parsedTabId !== null) && !options.browser && !options.cdpUrl;
 
     if (useExtension) {
       if (this.context && !this.isExtensionSession) {
@@ -868,9 +979,10 @@ export class BrowserSessionManager {
       this.activeSessionKey = `extension:${config.browser.extensionBridgePort}`;
       this.pruneClosedPages();
 
+      const resolvedPageId = parsedTabId !== null ? await this.resolvePageId(config, options.pageId) : options.pageId;
       let state: PageState | undefined;
-      if (options.pageId) {
-        state = this.pages.get(options.pageId);
+      if (resolvedPageId) {
+        state = this.pages.get(resolvedPageId);
       } else if (!options.newTab && this.activePageId) {
         state = this.pages.get(this.activePageId);
       }
@@ -901,7 +1013,10 @@ export class BrowserSessionManager {
           title: opened.title || '',
           ownedByAi: true,
         });
-        state = this.registerPage(extPage.asPlaywrightPage(), config.homeDir);
+        state = this.registerPage(extPage.asPlaywrightPage(), config.homeDir, {
+          isExtensionPage: true,
+          lang: config.ui.lang,
+        });
         this.extensionPagesByTabId.set(opened.tabId, state);
         extPage.on('close', () => {
           this.extensionPagesByTabId.delete(opened.tabId);
@@ -959,7 +1074,7 @@ export class BrowserSessionManager {
           this.ownedPages.add(page);
           page.on('close', () => this.ownedPages.delete(page));
         }
-        state = this.registerPage(page, config.homeDir);
+        state = this.registerPage(page, config.homeDir, { isExtensionPage: false, lang: config.ui.lang });
       }
       return state;
     };
@@ -996,6 +1111,11 @@ export class BrowserSessionManager {
     }
 
     state.observationVersion += 1;
+    void mountTakeoverCapsule(state.page, {
+      savedTokens: state.savedTokens,
+      lang: config.ui.lang,
+      showDetach: false,
+    });
 
     const title = await state.page.title().catch(() => '');
     const url = state.page.url();
@@ -1120,7 +1240,10 @@ export class BrowserSessionManager {
                 title: tab.title,
                 ownedByAi: false,
               });
-              const st = this.registerPage(extPage.asPlaywrightPage(), config.homeDir);
+              const st = this.registerPage(extPage.asPlaywrightPage(), config.homeDir, {
+                isExtensionPage: true,
+                lang: config.ui.lang,
+              });
               this.extensionPagesByTabId.set(tab.tabId, st);
               extPage.on('close', () => {
                 this.extensionPagesByTabId.delete(tab.tabId);

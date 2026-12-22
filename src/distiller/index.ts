@@ -62,8 +62,11 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
     return rect.width >= 320 && rect.height >= 200;
   }
 
+  function isAirBrowseOverlay(el) {
+    return Boolean(el && typeof el.closest === 'function' && el.closest('[data-airbrowse-overlay="1"]'));
+  }
   var modalSelectors = '[role="dialog"], [aria-modal="true"], dialog[open], .ant-modal, .el-dialog, [data-state="open"][role="dialog"]';
-  var visibleModals = Array.from(document.querySelectorAll(modalSelectors)).filter(isBlockingModal);
+  var visibleModals = Array.from(document.querySelectorAll(modalSelectors)).filter(function(el) { return !isAirBrowseOverlay(el) && isBlockingModal(el); });
   var activeModal = visibleModals.length > 0 ? visibleModals[visibleModals.length - 1] : null;
 
   var interactiveSelector = [
@@ -87,13 +90,14 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
     '[tabindex]:not([tabindex="-1"])'
   ].join(',');
 
-  var candidateSet = new Set(Array.from(document.querySelectorAll(interactiveSelector)));
+  var candidateSet = new Set(Array.from(document.querySelectorAll(interactiveSelector)).filter(function(el) { return !isAirBrowseOverlay(el); }));
 
   var extraNodes = Array.from(document.querySelectorAll('div, span, li, label, svg'));
   for (var n = 0; n < extraNodes.length; n++) {
     if (candidateSet.size > 600) break;
     var extra = extraNodes[n];
     if (candidateSet.has(extra)) continue;
+    if (isAirBrowseOverlay(extra)) continue;
     if (!isVisible(extra)) continue;
     var extraStyle = window.getComputedStyle(extra);
     if (extraStyle.cursor !== 'pointer') continue;

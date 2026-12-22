@@ -183,6 +183,9 @@ export function buildRecentTraces(
       const returnedBytes = Math.max(0, e.returnedBytes);
       const savedBytes = Math.max(0, rawBytes - returnedBytes);
       const reductionPct = rawBytes > 0 ? Number(((savedBytes / rawBytes) * 100).toFixed(1)) : 0;
+      const estimatedRawTokens = Math.round(rawBytes / 4);
+      const estimatedActualTokens = Math.round(returnedBytes / 4);
+      const estimatedSavedTokens = Math.round(savedBytes / 4);
       return {
         ts: e.ts,
         tool: e.tool,
@@ -193,8 +196,14 @@ export function buildRecentTraces(
         decisionCalls: Math.max(0, e.decisionCalls),
         provider: e.provider,
         model: e.model,
+        rawSnapshotBytes: rawBytes,
+        returnedBytes,
         savedBytes,
         reductionPct,
+        savedMainModelTurns: Math.max(0, e.savedMainModelTurns),
+        estimatedRawTokens,
+        estimatedActualTokens,
+        estimatedSavedTokens,
         latencyMs: Math.max(0, e.latencyMs),
       };
     });
