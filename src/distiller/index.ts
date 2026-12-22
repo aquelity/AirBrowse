@@ -20,24 +20,83 @@ interface RawFrameElement {
   expanded?: boolean;
   inViewport: boolean;
   inModal: boolean;
+  inShadow?: boolean;
+  inIframe?: boolean;
 }
 
 interface RawFrameCapture {
   hasVisibleModal: boolean;
   rawTextBytes: number;
+  skippedCrossOriginFrames?: number;
   elements: RawFrameElement[];
 }
 
 // Pure browser-side script string to prevent tsx/esbuild from injecting __name helpers into frame.evaluate
-const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
-  document.querySelectorAll('[data-sb-id]').forEach(function(oldEl) {
-    oldEl.removeAttribute('data-sb-id');
+const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs, pierceSameOriginIframes) {
+  var skippedCrossOriginFrames = 0;
+  var rootEntries = [];
+  var visitedRoots = new Set();
+  function isOverlayHost(el) {
+    return Boolean(el && el.getAttribute && el.getAttribute('data-airbrowse-overlay') === '1');
+  }
+  function getComposedParent(el) {
+    if (!el) return null;
+    if (el.parentElement) return el.parentElement;
+    var rn = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
+    if (rn && rn.host) return rn.host;
+    var doc = el.ownerDocument;
+    if (doc && doc !== document && doc.defaultView && doc.defaultView.frameElement) {
+      return doc.defaultView.frameElement;
+    }
+    return null;
+  }
+  function collectRoots(root, inShadow, inIframe, depth) {
+    if (!root || visitedRoots.has(root) || depth > 8 || rootEntries.length >= 64) return;
+    visitedRoots.add(root);
+    rootEntries.push({ root: root, inShadow: inShadow, inIframe: inIframe });
+    var all = [];
+    try {
+      all = root.querySelectorAll('*');
+    } catch (e) {
+      return;
+    }
+    for (var ri = 0; ri < all.length; ri++) {
+      var node = all[ri];
+      if (isOverlayHost(node)) continue;
+      if (node.shadowRoot) {
+        collectRoots(node.shadowRoot, true, inIframe, depth + 1);
+      }
+      if (pierceSameOriginIframes && node.tagName && node.tagName.toLowerCase() === 'iframe') {
+        try {
+          var iframeDoc = node.contentDocument;
+          if (iframeDoc && iframeDoc.documentElement) {
+            collectRoots(iframeDoc, inShadow, true, depth + 1);
+          } else {
+            skippedCrossOriginFrames += 1;
+          }
+        } catch (e) {
+          skippedCrossOriginFrames += 1;
+        }
+      }
+    }
+  }
+  collectRoots(document, false, false, 0);
+  rootEntries.forEach(function(entry) {
+    try {
+      entry.root.querySelectorAll('[data-sb-id]').forEach(function(oldEl) {
+        oldEl.removeAttribute('data-sb-id');
+      });
+    } catch (e) {}
   });
   function clean(s, max) {
     return String(s || '').replace(/\\s+/g, ' ').trim().slice(0, max || 72);
   }
+  function getElStyle(el) {
+    var win = (el && el.ownerDocument && el.ownerDocument.defaultView) ? el.ownerDocument.defaultView : window;
+    return win.getComputedStyle(el);
+  }
   function isVisible(el) {
-    var style = window.getComputedStyle(el);
+    var style = getElStyle(el);
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
       return false;
     }
@@ -63,10 +122,23 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
   }
 
   function isAirBrowseOverlay(el) {
-    return Boolean(el && typeof el.closest === 'function' && el.closest('[data-airbrowse-overlay="1"]'));
+    var cur = el;
+    while (cur) {
+      if (isOverlayHost(cur)) return true;
+      if (typeof cur.closest === 'function' && cur.closest('[data-airbrowse-overlay="1"]')) return true;
+      cur = getComposedParent(cur);
+    }
+    return false;
   }
   var modalSelectors = '[role="dialog"], [aria-modal="true"], dialog[open], .ant-modal, .el-dialog, [data-state="open"][role="dialog"]';
-  var visibleModals = Array.from(document.querySelectorAll(modalSelectors)).filter(function(el) { return !isAirBrowseOverlay(el) && isBlockingModal(el); });
+  var visibleModals = [];
+  rootEntries.forEach(function(entry) {
+    try {
+      Array.from(entry.root.querySelectorAll(modalSelectors)).forEach(function(el) {
+        if (!isAirBrowseOverlay(el) && isBlockingModal(el)) visibleModals.push(el);
+      });
+    } catch (e) {}
+  });
   var activeModal = visibleModals.length > 0 ? visibleModals[visibleModals.length - 1] : null;
 
   var interactiveSelector = [
@@ -90,27 +162,49 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
     '[tabindex]:not([tabindex="-1"])'
   ].join(',');
 
-  var candidateSet = new Set(Array.from(document.querySelectorAll(interactiveSelector)).filter(function(el) { return !isAirBrowseOverlay(el); }));
+  var candidateSet = new Set();
+  var candidateMeta = new Map();
+  rootEntries.forEach(function(entry) {
+    try {
+      Array.from(entry.root.querySelectorAll(interactiveSelector)).forEach(function(el) {
+        if (isAirBrowseOverlay(el)) return;
+        if (!candidateSet.has(el)) {
+          candidateSet.add(el);
+          candidateMeta.set(el, { inShadow: entry.inShadow, inIframe: entry.inIframe });
+        }
+      });
+    } catch (e) {}
+  });
 
-  var extraNodes = Array.from(document.querySelectorAll('div, span, li, label, svg'));
-  for (var n = 0; n < extraNodes.length; n++) {
+  for (var re = 0; re < rootEntries.length; re++) {
     if (candidateSet.size > 600) break;
-    var extra = extraNodes[n];
-    if (candidateSet.has(extra)) continue;
-    if (isAirBrowseOverlay(extra)) continue;
-    if (!isVisible(extra)) continue;
-    var extraStyle = window.getComputedStyle(extra);
-    if (extraStyle.cursor !== 'pointer') continue;
-    // Skip pointer-styled inner elements that already live inside a native interactive ancestor
-    if (extra.closest('button, a[href], [role="button"], [role="option"], [role="menuitem"], [role="tab"], [role="radio"], [role="checkbox"]')) {
+    var rEntry = rootEntries[re];
+    var extraNodes = [];
+    try {
+      extraNodes = Array.from(rEntry.root.querySelectorAll('div, span, li, label, svg'));
+    } catch (e) {
       continue;
     }
-    var extraRect = extra.getBoundingClientRect();
-    if (extraRect.width > 650 && extraRect.height > 260) continue;
-    var extraText = clean(extra.textContent, 60);
-    var extraAria = clean(extra.getAttribute('aria-label') || extra.getAttribute('title'), 60);
-    if (!extraText && !extraAria) continue;
-    candidateSet.add(extra);
+    for (var n = 0; n < extraNodes.length; n++) {
+      if (candidateSet.size > 600) break;
+      var extra = extraNodes[n];
+      if (candidateSet.has(extra)) continue;
+      if (isAirBrowseOverlay(extra)) continue;
+      if (!isVisible(extra)) continue;
+      var extraStyle = getElStyle(extra);
+      if (extraStyle.cursor !== 'pointer') continue;
+      // Skip pointer-styled inner elements that already live inside a native interactive ancestor
+      if (extra.closest('button, a[href], [role="button"], [role="option"], [role="menuitem"], [role="tab"], [role="radio"], [role="checkbox"]')) {
+        continue;
+      }
+      var extraRect = extra.getBoundingClientRect();
+      if (extraRect.width > 650 && extraRect.height > 260) continue;
+      var extraText = clean(extra.textContent, 60);
+      var extraAria = clean(extra.getAttribute('aria-label') || extra.getAttribute('title'), 60);
+      if (!extraText && !extraAria) continue;
+      candidateSet.add(extra);
+      candidateMeta.set(extra, { inShadow: rEntry.inShadow, inIframe: rEntry.inIframe });
+    }
   }
 
   function isNativeFormControl(el) {
@@ -308,6 +402,7 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
     idx += 1;
     var localId = fIdx === 0 ? ('e' + idx) : ('f' + fIdx + 'e' + idx);
     el.setAttribute('data-sb-id', localId);
+    var metaInfo = candidateMeta.get(el) || { inShadow: false, inIframe: false };
 
     elements.push({
       localId: localId,
@@ -320,7 +415,9 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
       checked: checked,
       expanded: expanded,
       inViewport: inViewport,
-      inModal: inModal
+      inModal: inModal,
+      inShadow: metaInfo.inShadow || undefined,
+      inIframe: metaInfo.inIframe || undefined
     });
   });
 
@@ -331,6 +428,7 @@ const BROWSER_CAPTURE_SCRIPT = `(function(fIdx, includeHiddenFileInputs) {
   return {
     hasVisibleModal: Boolean(activeModal),
     rawTextBytes: rawTextBytes,
+    skippedCrossOriginFrames: skippedCrossOriginFrames,
     elements: elements
   };
 })`;
@@ -424,12 +522,16 @@ export function formatCandidateLine(candidate: {
   checked?: boolean;
   expanded?: boolean;
   frameIndex: number;
+  inShadow?: boolean;
+  inIframe?: boolean;
 }): string {
   const safeName = candidate.name.replace(/\s+/g, ' ').trim().slice(0, 72);
   const safeAnchor = candidate.contextAnchor.replace(/\s+/g, ' ').trim().slice(0, 64);
   const flags: string[] = [];
   if (safeAnchor) flags.push(`in:${safeAnchor}`);
   if (candidate.frameIndex > 0) flags.push(`frame:${candidate.frameIndex}`);
+  else if (candidate.inIframe) flags.push('iframe');
+  if (candidate.inShadow) flags.push('shadow');
   if (candidate.disabled) flags.push('disabled');
   if (candidate.checked !== undefined) flags.push(candidate.checked ? 'checked' : 'unchecked');
   if (candidate.expanded !== undefined) flags.push(candidate.expanded ? 'expanded' : 'collapsed');
@@ -440,10 +542,11 @@ export function formatCandidateLine(candidate: {
 async function captureFrame(
   frame: Frame,
   frameIndex: number,
-  includeHiddenFileInputs: boolean
+  includeHiddenFileInputs: boolean,
+  pierceSameOriginIframes = false
 ): Promise<RawFrameCapture> {
   return frame.evaluate(
-    `(${BROWSER_CAPTURE_SCRIPT})(${frameIndex}, ${includeHiddenFileInputs ? 'true' : 'false'})`
+    `(${BROWSER_CAPTURE_SCRIPT})(${frameIndex}, ${includeHiddenFileInputs ? 'true' : 'false'}, ${pierceSameOriginIframes ? 'true' : 'false'})`
   ) as Promise<RawFrameCapture>;
 }
 
@@ -592,12 +695,14 @@ export async function distillPage(
   let totalRawSnapshotBytes = 0;
   let skippedCrossOriginFrames = 0;
 
+  const pierceSameOriginIframes = frames.length <= 1;
   for (let i = 0; i < frames.length; i += 1) {
     const frame = frames[i];
     if (!frame || frame.isDetached()) continue;
     try {
-      const captured = await captureFrame(frame, i, includeHiddenFileInputs);
+      const captured = await captureFrame(frame, i, includeHiddenFileInputs, pierceSameOriginIframes && i === 0);
       totalRawSnapshotBytes += captured.rawTextBytes;
+      skippedCrossOriginFrames += captured.skippedCrossOriginFrames ?? 0;
       if (i === 0 && captured.hasVisibleModal) {
         hasVisibleModal = true;
       }
@@ -617,6 +722,8 @@ export async function distillPage(
           expanded: el.expanded,
           inViewport: el.inViewport,
           inModal: el.inModal,
+          inShadow: el.inShadow,
+          inIframe: el.inIframe,
           fingerprint: {
             tagName: el.tagName,
             role: el.role,

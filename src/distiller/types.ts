@@ -29,6 +29,8 @@ export interface DistilledCandidate {
   expanded?: boolean;
   inViewport: boolean;
   inModal: boolean;
+  inShadow?: boolean;
+  inIframe?: boolean;
   score: number;
   compactLine: string;
   fingerprint: CandidateFingerprint;

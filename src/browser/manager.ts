@@ -71,6 +71,19 @@ export interface DownloadReceipt {
   error?: string;
 }
 
+export interface DialogReceipt {
+  seq: number;
+  type: string;
+  message: string;
+  action: 'accepted' | 'dismissed';
+  promptText?: string;
+}
+
+export interface DialogPolicy {
+  action: 'accept' | 'dismiss';
+  promptText?: string;
+}
+
 export interface PageDiagnosticsSummary {
   consoleErrors?: string[];
   failedRequests?: string[];
@@ -88,6 +101,9 @@ export interface PageState {
   failedRequests: FailedRequestEntry[];
   downloads: DownloadReceipt[];
   pendingDownloads: Set<Promise<void>>;
+  dialogs: DialogReceipt[];
+  nextDialogPolicy?: DialogPolicy;
+  lastChildPageId?: string;
 }
 
 const MAX_DIAG_BUFFER = 20;
@@ -739,6 +755,7 @@ export class BrowserSessionManager {
       failedRequests: [],
       downloads: [],
       pendingDownloads: new Set(),
+      dialogs: [],
     };
     this.pages.set(pageId, state);
     if (!this.activePageId) {
@@ -825,6 +842,41 @@ export class BrowserSessionManager {
       state.pendingDownloads.add(task);
       void task.finally(() => state.pendingDownloads.delete(task));
     });
+    page.on('dialog', (dialog) => {
+      const policy = state.nextDialogPolicy;
+      state.nextDialogPolicy = undefined;
+      const shouldAccept = policy ? policy.action === 'accept' : true;
+      const dialogType = dialog.type();
+      const message = dialog.message().replace(/\s+/g, ' ').trim().slice(0, 240);
+      const promptText = dialogType === 'prompt' ? (policy?.promptText ?? dialog.defaultValue()) : undefined;
+      state.nextDiagSeq += 1;
+      state.dialogs.push({
+        seq: state.nextDiagSeq,
+        type: dialogType,
+        message,
+        action: shouldAccept ? 'accepted' : 'dismissed',
+        ...(promptText !== undefined ? { promptText } : {}),
+      });
+      if (state.dialogs.length > MAX_DIAG_BUFFER) {
+        state.dialogs.shift();
+      }
+      if (shouldAccept) {
+        void dialog.accept(promptText).catch(() => {});
+      } else {
+        void dialog.dismiss().catch(() => {});
+      }
+    });
+    if (!isExtensionPage) {
+      page.on('popup', (popup) => {
+        this.ownedPages.add(popup);
+        popup.on('close', () => this.ownedPages.delete(popup));
+        const childState = this.registerPage(popup, homeDir, {
+          isExtensionPage: false,
+          lang: options?.lang,
+        });
+        state.lastChildPageId = childState.pageId;
+      });
+    }
 
     page.on('framenavigated', (frame) => {
       if (frame === page.mainFrame()) {
@@ -895,6 +947,83 @@ export class BrowserSessionManager {
       .slice(-maxItems)
       .map(({ seq: _seq, ...rest }) => rest);
     return matched.length > 0 ? matched : undefined;
+  }
+
+  async setDialogPolicy(state: PageState, policy?: DialogPolicy): Promise<void> {
+    state.nextDialogPolicy = policy;
+    if (state.isExtensionPage && this.extensionClient) {
+      const maybeExt = state.page as unknown as ExtensionPage;
+      if (typeof maybeExt.tabId === 'number') {
+        await this.extensionClient
+          .sendCommand('setDialogPolicy', { tabId: maybeExt.tabId, policy: policy ?? null }, 1500)
+          .catch(() => {});
+      }
+    }
+  }
+
+  async collectDialogs(
+    state: PageState,
+    options?: { sinceSeq?: number; maxItems?: number }
+  ): Promise<Array<Omit<DialogReceipt, 'seq'>> | undefined> {
+    const maxItems = options?.maxItems ?? 5;
+    if (state.isExtensionPage && this.extensionClient) {
+      const maybeExt = state.page as unknown as ExtensionPage;
+      if (typeof maybeExt.tabId === 'number') {
+        const res = await this.extensionClient
+          .sendCommand<{ dialogs?: Array<Omit<DialogReceipt, 'seq'>> }>('consumeDialogs', { tabId: maybeExt.tabId }, 1500)
+          .catch(() => null);
+        const list = res?.dialogs ?? [];
+        return list.length > 0 ? list.slice(-maxItems) : undefined;
+      }
+      return undefined;
+    }
+    const sinceSeq = options?.sinceSeq ?? 0;
+    const matched = state.dialogs
+      .filter((d) => d.seq > sinceSeq)
+      .slice(-maxItems)
+      .map(({ seq: _seq, ...rest }) => rest);
+    return matched.length > 0 ? matched : undefined;
+  }
+
+  async consumeOpenedTab(
+    state: PageState,
+    config: ResolvedConfig,
+    waitMs = 250
+  ): Promise<PageState | null> {
+    if (state.isExtensionPage && this.extensionClient) {
+      const maybeExt = state.page as unknown as ExtensionPage;
+      if (typeof maybeExt.tabId !== 'number') return null;
+      if (waitMs > 0) {
+        await new Promise((r) => setTimeout(r, Math.min(waitMs, 300)));
+      }
+      const res = await this.extensionClient
+        .sendCommand<{ tabId?: number; url?: string; title?: string } | null>(
+          'consumeChildTab',
+          { openerTabId: maybeExt.tabId },
+          1500
+        )
+        .catch(() => null);
+      if (!res || typeof res.tabId !== 'number') return null;
+      const resolvedId = await this.resolvePageId(config, `tab:${res.tabId}`).catch(() => undefined);
+      if (!resolvedId) return null;
+      const child = this.pages.get(resolvedId);
+      if (!child || child.page.isClosed()) return null;
+      this.activePageId = child.pageId;
+      return child;
+    }
+    if (!state.lastChildPageId && waitMs > 0) {
+      const deadline = Date.now() + Math.min(waitMs, 400);
+      while (!state.lastChildPageId && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    }
+    const childId = state.lastChildPageId;
+    state.lastChildPageId = undefined;
+    if (!childId) return null;
+    const child = this.pages.get(childId);
+    if (!child || child.page.isClosed()) return null;
+    this.activePageId = child.pageId;
+    return child;
   }
 
   async resolvePageId(config: ResolvedConfig, pageId?: string): Promise<string | undefined> {

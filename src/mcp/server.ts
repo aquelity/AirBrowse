@@ -46,6 +46,9 @@ const stepSchema = z.object({
   timeoutMs: z.number().int().positive().optional(),
   dryRun: z.boolean().optional(),
   expect: expectationSchema,
+  onDialog: z.enum(['accept', 'dismiss']).optional(),
+  dialogText: z.string().optional(),
+  followNewTab: z.boolean().optional(),
 });
 
 export function assertAllowedNavigationUrl(rawUrl: string): void {
@@ -124,6 +127,9 @@ export function createSmartBrowseMcpServer() {
       timeoutMs: z.number().int().positive().optional(),
       dryRun: z.boolean().optional(),
       expect: expectationSchema,
+      onDialog: z.enum(['accept', 'dismiss']).optional(),
+      dialogText: z.string().optional(),
+      followNewTab: z.boolean().optional(),
     },
     async (args) => {
       const config = loadConfig();

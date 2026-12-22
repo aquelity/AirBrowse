@@ -685,18 +685,55 @@ export class SmartBrowseRunner {
     const { result, currentUrl, pageState } = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
       const beforeUrl = page.url();
       const beforeDiagSeq = state.nextDiagSeq;
-      const stepRes = await this.runStepOnPage(config, page, state.observationVersion, step);
-      state.observationVersion += 1;
-      if (!step.dryRun) {
-        if (stepRes.status === 'completed') {
-          stepRes.pageFeedback = await capturePageFeedback(page, beforeUrl);
+      if ((step.onDialog || step.dialogText !== undefined) && typeof this.sessions.setDialogPolicy === 'function') {
+        await this.sessions.setDialogPolicy(state, {
+          action: step.onDialog ?? 'accept',
+          promptText: step.dialogText,
+        });
+      }
+      let stepRes: SingleStepResult;
+      try {
+        stepRes = await this.runStepOnPage(config, page, state.observationVersion, step);
+      } finally {
+        if (typeof this.sessions.setDialogPolicy === 'function') {
+          await this.sessions.setDialogPolicy(state, undefined);
         }
-        const diagnostics = this.sessions.collectDiagnostics(state, { sinceSeq: beforeDiagSeq, maxItems: 5 });
+      }
+      state.observationVersion += 1;
+      let activePage = page;
+      let activeState = state;
+      if (!step.dryRun) {
+        const dialogs = typeof this.sessions.collectDialogs === 'function'
+          ? await this.sessions.collectDialogs(state, { sinceSeq: beforeDiagSeq, maxItems: 5 })
+          : undefined;
+        if (dialogs && dialogs.length > 0) stepRes.dialogs = dialogs;
+        if (
+          stepRes.status === 'completed' &&
+          step.followNewTab !== false &&
+          (step.action === 'click' || step.action === 'press') &&
+          typeof this.sessions.consumeOpenedTab === 'function'
+        ) {
+          const childState = await this.sessions.consumeOpenedTab(state, config, 250);
+          if (childState) {
+            await childState.page.waitForLoadState('domcontentloaded', { timeout: 4000 }).catch(() => {});
+            activePage = childState.page;
+            activeState = childState;
+            stepRes.openedTab = {
+              pageId: childState.pageId,
+              url: childState.page.url(),
+              title: await childState.page.title().catch(() => ''),
+            };
+          }
+        }
+        if (stepRes.status === 'completed') {
+          stepRes.pageFeedback = await capturePageFeedback(activePage, beforeUrl);
+        }
+        const diagnostics = this.sessions.collectDiagnostics(activeState, { sinceSeq: beforeDiagSeq, maxItems: 5 });
         if (diagnostics) stepRes.diagnostics = diagnostics;
-        const downloads = await this.sessions.collectDownloads(state, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
+        const downloads = await this.sessions.collectDownloads(activeState, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
         if (downloads) stepRes.downloads = downloads;
       }
-      return { result: stepRes, currentUrl: page.url(), pageState: state };
+      return { result: stepRes, currentUrl: activePage.url(), pageState: activeState };
     });
 
     const returnedBytes = Buffer.byteLength(JSON.stringify(result), 'utf-8');
@@ -780,12 +817,16 @@ export class SmartBrowseRunner {
     let pageFeedback: string[] | undefined;
     let diagnostics: RunStepsResult['diagnostics'];
     let downloads: RunStepsResult['downloads'];
+    const collectedDialogs: NonNullable<RunStepsResult['dialogs']> = [];
+    let openedTab: RunStepsResult['openedTab'];
     const resolvedPageId = typeof this.sessions.resolvePageId === 'function'
       ? await this.sessions.resolvePageId(config, options.pageId)
       : options.pageId;
     const { currentUrl, pageState } = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
-      const beforeUrl = page.url();
-      const beforeDiagSeq = state.nextDiagSeq;
+      let activePage = page;
+      let activeState = state;
+      const beforeUrl = activePage.url();
+      const beforeDiagSeq = activeState.nextDiagSeq;
       const stepsToRun = options.steps.slice(0, maxSteps);
       for (let i = 0; i < stepsToRun.length; i += 1) {
         if (Date.now() - start > overallTimeoutMs) {
@@ -802,9 +843,29 @@ export class SmartBrowseRunner {
         }
 
         const step = stepsToRun[i];
-        const stepBeforeUrl = page.url();
-        const stepRes = await this.runStepOnPage(config, page, state.observationVersion, step);
-        state.observationVersion += 1;
+        const stepBeforeUrl = activePage.url();
+        const stepBeforeDiagSeq = activeState.nextDiagSeq;
+        if ((step.onDialog || step.dialogText !== undefined) && typeof this.sessions.setDialogPolicy === 'function') {
+          await this.sessions.setDialogPolicy(activeState, {
+            action: step.onDialog ?? 'accept',
+            promptText: step.dialogText,
+          });
+        }
+        let stepRes: SingleStepResult;
+        try {
+          stepRes = await this.runStepOnPage(config, activePage, activeState.observationVersion, step);
+        } finally {
+          if (typeof this.sessions.setDialogPolicy === 'function') {
+            await this.sessions.setDialogPolicy(activeState, undefined);
+          }
+        }
+        activeState.observationVersion += 1;
+        if (typeof this.sessions.collectDialogs === 'function') {
+          const stepDialogs = await this.sessions.collectDialogs(activeState, { sinceSeq: stepBeforeDiagSeq, maxItems: 5 });
+          if (stepDialogs && stepDialogs.length > 0) {
+            collectedDialogs.push(...stepDialogs);
+          }
+        }
 
         totalDecisionCalls += stepRes.decisionCalls;
         totalDecisionInputTokens += stepRes.decisionInputTokens;
@@ -830,9 +891,28 @@ export class SmartBrowseRunner {
           verification: stepRes.verification,
         });
 
+        if (
+          step.followNewTab !== false &&
+          (step.action === 'click' || step.action === 'press') &&
+          typeof this.sessions.consumeOpenedTab === 'function'
+        ) {
+          const childState = await this.sessions.consumeOpenedTab(activeState, config, 250);
+          if (childState) {
+            await childState.page.waitForLoadState('domcontentloaded', { timeout: 4000 }).catch(() => {});
+            activePage = childState.page;
+            activeState = childState;
+            openedTab = {
+              pageId: childState.pageId,
+              url: childState.page.url(),
+              title: await childState.page.title().catch(() => ''),
+            };
+            continue;
+          }
+        }
+
         const isNonNavAction =
           step.action === 'fill' || step.action === 'select' || step.action === 'check' || step.action === 'press';
-        const stepAfterUrl = page.url();
+        const stepAfterUrl = activePage.url();
         if (
           isNonNavAction &&
           step.expect?.kind !== 'url_contains' &&
@@ -852,10 +932,10 @@ export class SmartBrowseRunner {
         stopReason = `Step limit (${maxSteps}) reached with ${options.steps.length - maxSteps} remaining steps`;
       }
 
-      pageFeedback = await capturePageFeedback(page, beforeUrl);
-      diagnostics = this.sessions.collectDiagnostics(state, { sinceSeq: beforeDiagSeq, maxItems: 6 });
-      downloads = await this.sessions.collectDownloads(state, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
-      return { currentUrl: page.url(), pageState: state };
+      pageFeedback = await capturePageFeedback(activePage, beforeUrl);
+      diagnostics = this.sessions.collectDiagnostics(activeState, { sinceSeq: beforeDiagSeq, maxItems: 6 });
+      downloads = await this.sessions.collectDownloads(activeState, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
+      return { currentUrl: activePage.url(), pageState: activeState };
     });
 
     const resolvedStatus = finalStatus as StepStatus;
@@ -875,6 +955,8 @@ export class SmartBrowseRunner {
       ...(pageFeedback ? { pageFeedback } : {}),
       ...(diagnostics ? { diagnostics } : {}),
       ...(downloads ? { downloads } : {}),
+      ...(collectedDialogs.length > 0 ? { dialogs: collectedDialogs.slice(-8) } : {}),
+      ...(openedTab ? { openedTab } : {}),
       metrics: {
         stepsExecuted,
         savedMainModelTurns,

@@ -36,6 +36,9 @@ export interface BrowserStepInput {
   timeoutMs?: number;
   dryRun?: boolean;
   expect?: StepExpectation;
+  onDialog?: 'accept' | 'dismiss';
+  dialogText?: string;
+  followNewTab?: boolean;
 }
 
 export interface StepTargetSummary {
@@ -85,6 +88,19 @@ export interface DownloadReceiptSummary {
   error?: string;
 }
 
+export interface DialogReceiptSummary {
+  type: string;
+  message: string;
+  action: 'accepted' | 'dismissed';
+  promptText?: string;
+}
+
+export interface OpenedTabReceipt {
+  pageId: string;
+  url: string;
+  title?: string;
+}
+
 export interface SingleStepResult {
   status: StepStatus;
   action: ActionKind;
@@ -97,6 +113,8 @@ export interface SingleStepResult {
   pageFeedback?: string[];
   diagnostics?: PageDiagnosticsReceipt;
   downloads?: DownloadReceiptSummary[];
+  dialogs?: DialogReceiptSummary[];
+  openedTab?: OpenedTabReceipt;
   decisionCalls: number;
   decisionInputTokens: number;
   distilledTokens?: number;
@@ -119,5 +137,7 @@ export interface RunStepsResult {
   pageFeedback?: string[];
   diagnostics?: PageDiagnosticsReceipt;
   downloads?: DownloadReceiptSummary[];
+  dialogs?: DialogReceiptSummary[];
+  openedTab?: OpenedTabReceipt;
   metrics: ExecutionMetrics;
 }

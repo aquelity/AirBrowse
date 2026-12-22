@@ -28,6 +28,12 @@ let lastDiagnostic = {
 const managedTabs = new Map();
 // Map<tabId, number> — per-tab accumulated saved tokens (resets on detach/close)
 const tabSavedTokens = new Map();
+// Map<tabId, { action: 'accept' | 'dismiss', promptText?: string }>
+const tabDialogPolicies = new Map();
+// Map<tabId, Array<{ type, message, action, promptText? }>>
+const tabDialogs = new Map();
+// Map<openerTabId, { tabId, url, title, createdAt }>
+const recentChildTabs = new Map();
 
 const CAPSULE_HOST_ID = '__airbrowse_takeover_capsule__';
 
@@ -193,6 +199,7 @@ async function mountCapsuleOnTab(tabId) {
   if (!managedTabs.has(tabId)) return;
   const savedTokens = tabSavedTokens.get(tabId) || 0;
   const lang = resolveCapsuleLang();
+  await chrome.debugger.sendCommand({ tabId }, 'Page.enable', {}).catch(() => {});
   await chrome.debugger.sendCommand({ tabId }, 'Runtime.enable', {}).catch(() => {});
   await chrome.debugger.sendCommand({ tabId }, 'Runtime.addBinding', { name: '__airbrowseCapsuleAction' }).catch(() => {});
   await chrome.debugger.sendCommand({ tabId }, 'Runtime.evaluate', {
@@ -782,6 +789,30 @@ async function handleBridgeCommand(msg) {
       if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
       await updateCapsuleOnTab(targetTabId, params.savedTokens, params.delta, params.lang);
       result = { tabId: targetTabId, savedTokens: tabSavedTokens.get(targetTabId) || 0 };
+    } else if (method === 'setDialogPolicy') {
+      const targetTabId = Number(params.tabId);
+      if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
+      if (params.policy && typeof params.policy === 'object') {
+        tabDialogPolicies.set(targetTabId, params.policy);
+      } else {
+        tabDialogPolicies.delete(targetTabId);
+      }
+      result = { ok: true };
+    } else if (method === 'consumeDialogs') {
+      const targetTabId = Number(params.tabId);
+      if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
+      const dialogs = tabDialogs.get(targetTabId) || [];
+      tabDialogs.delete(targetTabId);
+      result = { dialogs };
+    } else if (method === 'consumeChildTab') {
+      const openerTabId = Number(params.openerTabId);
+      const child = recentChildTabs.get(openerTabId);
+      recentChildTabs.delete(openerTabId);
+      if (child && Date.now() - child.createdAt <= 10000) {
+        result = { tabId: child.tabId, url: child.url || '', title: child.title || '' };
+      } else {
+        result = null;
+      }
     } else if (method === 'setAllowAiControl') {
       await saveSettings({ allowAiControl: Boolean(params.allowAiControl) });
       result = { allowAiControl: settings.allowAiControl };
@@ -1080,16 +1111,53 @@ async function openLocalConsole(tab) {
   return { ok: false };
 }
 
-// Handle one-click detach from the injected Shadow DOM takeover capsule via CDP Runtime.bindingCalled
+// Handle one-click detach from the injected Shadow DOM takeover capsule & native JS dialogs via CDP
 chrome.debugger.onEvent.addListener((source, method, params) => {
+  if (source.tabId === undefined) return;
   if (
     method === 'Runtime.bindingCalled' &&
-    source.tabId !== undefined &&
     params &&
     params.name === '__airbrowseCapsuleAction' &&
     params.payload === 'detach'
   ) {
     void detachTab(source.tabId);
+    return;
+  }
+  if (method === 'Page.javascriptDialogOpening' && params) {
+    const tabId = source.tabId;
+    const policy = tabDialogPolicies.get(tabId);
+    tabDialogPolicies.delete(tabId);
+    const accept = policy ? policy.action === 'accept' : true;
+    const dialogType = String(params.type || 'alert');
+    const message = String(params.message || '').replace(/\s+/g, ' ').trim().slice(0, 240);
+    const promptText = dialogType === 'prompt'
+      ? (policy && typeof policy.promptText === 'string' ? policy.promptText : String(params.defaultPrompt || ''))
+      : undefined;
+    const list = tabDialogs.get(tabId) || [];
+    list.push({
+      type: dialogType,
+      message,
+      action: accept ? 'accepted' : 'dismissed',
+      ...(promptText !== undefined ? { promptText } : {}),
+    });
+    if (list.length > 20) list.shift();
+    tabDialogs.set(tabId, list);
+    void chrome.debugger.sendCommand({ tabId }, 'Page.handleJavaScriptDialog', {
+      accept,
+      ...(promptText !== undefined ? { promptText } : {}),
+    }).catch(() => {});
+  }
+});
+
+// Track child tabs opened by AI-managed tabs for AB-031 automatic follow-through
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab && typeof tab.id === 'number' && typeof tab.openerTabId === 'number' && managedTabs.has(tab.openerTabId)) {
+    recentChildTabs.set(tab.openerTabId, {
+      tabId: tab.id,
+      url: tab.pendingUrl || tab.url || '',
+      title: tab.title || '',
+      createdAt: Date.now(),
+    });
   }
 });
 
@@ -1097,6 +1165,9 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
 chrome.debugger.onDetach.addListener((source) => {
   if (source.tabId !== undefined) {
     tabSavedTokens.delete(source.tabId);
+    tabDialogPolicies.delete(source.tabId);
+    tabDialogs.delete(source.tabId);
+    recentChildTabs.delete(source.tabId);
     if (managedTabs.has(source.tabId)) {
       managedTabs.delete(source.tabId);
       pushStateToBridge();
@@ -1106,6 +1177,9 @@ chrome.debugger.onDetach.addListener((source) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabSavedTokens.delete(tabId);
+  tabDialogPolicies.delete(tabId);
+  tabDialogs.delete(tabId);
+  recentChildTabs.delete(tabId);
   if (managedTabs.has(tabId)) {
     managedTabs.delete(tabId);
     pushStateToBridge();

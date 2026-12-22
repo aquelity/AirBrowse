@@ -22,6 +22,31 @@ type LocatorQuery =
 
 // Pure browser-side helper to resolve a LocatorQuery chain to an Element (or all matching elements)
 const RESOLVE_ELEMENT_HELPER = `
+function collectDeepRoots(startRoot) {
+  var roots = [];
+  var seen = new Set();
+  function walk(r, depth) {
+    if (!r || seen.has(r) || depth > 8 || roots.length >= 64) return;
+    seen.add(r);
+    roots.push(r);
+    var nodes = [];
+    try { nodes = r.querySelectorAll('*'); } catch (e) { return; }
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.getAttribute && n.getAttribute('data-airbrowse-overlay') === '1') continue;
+      if (n.shadowRoot) walk(n.shadowRoot, depth + 1);
+      if (n.tagName && n.tagName.toLowerCase() === 'iframe') {
+        try {
+          if (n.contentDocument && n.contentDocument.documentElement) {
+            walk(n.contentDocument, depth + 1);
+          }
+        } catch (e) {}
+      }
+    }
+  }
+  walk(startRoot, 0);
+  return roots;
+}
 function resolveQuery(q, all) {
   var root = document;
   if (q.parent) {
@@ -30,39 +55,70 @@ function resolveQuery(q, all) {
     root = parentEl;
   }
   if (q.kind === 'css') {
-    return all ? Array.from(root.querySelectorAll(q.selector)) : root.querySelector(q.selector);
+    if (!all) {
+      var direct = null;
+      try { direct = root.querySelector(q.selector); } catch (e) {}
+      if (direct) return direct;
+      var rootsSingle = collectDeepRoots(root);
+      for (var rs = 1; rs < rootsSingle.length; rs++) {
+        try {
+          var found = rootsSingle[rs].querySelector(q.selector);
+          if (found) return found;
+        } catch (e) {}
+      }
+      return null;
+    }
+    var out = [];
+    var seenEl = new Set();
+    var rootsAll = collectDeepRoots(root);
+    for (var ra = 0; ra < rootsAll.length; ra++) {
+      try {
+        var list = rootsAll[ra].querySelectorAll(q.selector);
+        for (var j = 0; j < list.length; j++) {
+          if (!seenEl.has(list[j])) {
+            seenEl.add(list[j]);
+            out.push(list[j]);
+          }
+        }
+      } catch (e) {}
+    }
+    return out;
   }
   var needle = q.exact ? q.text : q.text.toLowerCase();
-  var scope = root === document ? (document.body || document.documentElement) : root;
-  if (!scope) return all ? [] : null;
-  var walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
+  var textRoots = collectDeepRoots(root);
   var matches = [];
-  var node = walker.currentNode;
-  while (node) {
-    var txt = (node.innerText || node.textContent || '').trim();
-    var ok = q.exact ? txt === needle : txt.toLowerCase().indexOf(needle) !== -1;
-    if (ok) {
-      // Prefer the deepest element that matches the text
-      var childMatches = false;
-      for (var i = 0; i < node.children.length; i++) {
-        var cTxt = (node.children[i].innerText || node.children[i].textContent || '').trim();
-        if (q.exact ? cTxt === needle : cTxt.toLowerCase().indexOf(needle) !== -1) {
-          childMatches = true;
-          break;
+  for (var tr = 0; tr < textRoots.length; tr++) {
+    var curRoot = textRoots[tr];
+    var scope = curRoot === document ? (document.body || document.documentElement) : (curRoot.body || curRoot);
+    if (!scope) continue;
+    var walker = document.createTreeWalker(scope, NodeFilter.SHOW_ELEMENT);
+    var node = walker.currentNode;
+    while (node) {
+      var txt = (node.innerText || node.textContent || '').trim();
+      var ok = q.exact ? txt === needle : txt.toLowerCase().indexOf(needle) !== -1;
+      if (ok) {
+        var childMatches = false;
+        for (var i = 0; i < node.children.length; i++) {
+          var cTxt = (node.children[i].innerText || node.children[i].textContent || '').trim();
+          if (q.exact ? cTxt === needle : cTxt.toLowerCase().indexOf(needle) !== -1) {
+            childMatches = true;
+            break;
+          }
+        }
+        if (!childMatches) {
+          if (!all) return node;
+          matches.push(node);
         }
       }
-      if (!childMatches) {
-        if (!all) return node;
-        matches.push(node);
-      }
+      node = walker.nextNode();
     }
-    node = walker.nextNode();
   }
   return all ? matches : null;
 }
 function isElVisible(el) {
   if (!el || !el.isConnected) return false;
-  var style = window.getComputedStyle(el);
+  var win = (el.ownerDocument && el.ownerDocument.defaultView) ? el.ownerDocument.defaultView : window;
+  var style = win.getComputedStyle(el);
   if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
   var rect = el.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
