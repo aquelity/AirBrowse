@@ -7,6 +7,9 @@ export type StepStatus =
   | 'stale_target'
   | 'action_failed'
   | 'verification_failed'
+  | 'auth_required'
+  | 'captcha_required'
+  | 'user_interrupted'
   | 'provider_not_configured'
   | 'provider_unavailable'
   | 'budget_exceeded';
@@ -109,6 +112,7 @@ export interface SingleStepResult {
   target?: StepTargetSummary;
   verification: VerificationOutcome;
   reason?: string;
+  resumeHint?: string;
   alternatives?: StepAlternative[];
   pageFeedback?: string[];
   diagnostics?: PageDiagnosticsReceipt;
@@ -133,6 +137,7 @@ export interface RunStepsResult {
   }>;
   stoppedAtStep?: number;
   stopReason?: string;
+  resumeHint?: string;
   alternatives?: StepAlternative[];
   pageFeedback?: string[];
   diagnostics?: PageDiagnosticsReceipt;

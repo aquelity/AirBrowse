@@ -938,6 +938,35 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         btn.classList.remove('btn-copied');
       }, 2000);
     };
+    async function dismissActiveMilestone(milestoneId) {
+      if (!milestoneId) return;
+      if (!dismissedMilestones.includes(milestoneId)) {
+        dismissedMilestones = [...dismissedMilestones, milestoneId];
+      }
+      const banner = document.getElementById('milestone-banner');
+      if (banner) banner.classList.add('hidden');
+      await api('/api/ui/milestone-dismissed', {
+        method: 'POST',
+        body: JSON.stringify({ milestoneId }),
+      }).catch(() => {});
+    }
+    const btnMilestoneShare = document.getElementById('btn-milestone-share');
+    if (btnMilestoneShare) {
+      btnMilestoneShare.onclick = () => {
+        const banner = document.getElementById('milestone-banner');
+        const milestoneId = banner ? banner.dataset.milestoneId : '';
+        exportShareCardPng();
+        void dismissActiveMilestone(milestoneId);
+      };
+    }
+    const btnMilestoneDismiss = document.getElementById('btn-milestone-dismiss');
+    if (btnMilestoneDismiss) {
+      btnMilestoneDismiss.onclick = () => {
+        const banner = document.getElementById('milestone-banner');
+        const milestoneId = banner ? banner.dataset.milestoneId : '';
+        void dismissActiveMilestone(milestoneId);
+      };
+    }
     document.getElementById('btn-reset-stats').onclick = () => {
       document.getElementById('reset-stats-done').classList.add('hidden');
       document.getElementById('btn-reset-stats').classList.add('hidden');

@@ -376,4 +376,20 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('btn-copy-first-prompt');
     expect(html).toContain('function renderFirstTestPrompt(');
   });
+
+  it('includes AB-052 milestone share-card trigger banner and valid script', () => {
+    const html = buildDashboardHtml({
+      token: 'test-token',
+      initialLang: 'zh-CN',
+      version: '1.5.0',
+    });
+    expect(html).toContain('id="milestone-banner"');
+    expect(html).toContain('id="btn-milestone-share"');
+    expect(html).toContain('id="btn-milestone-dismiss"');
+    expect(html).toContain('function renderMilestoneBanner(');
+    expect(html).toContain('/api/ui/milestone-dismissed');
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
 });

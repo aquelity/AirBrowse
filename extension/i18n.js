@@ -120,6 +120,13 @@
       onbExistTitle: '本地服务已就绪，按下方步骤接入 AI 客户端',
       onbBackConsole: '打开控制台首页 →',
       onbCheckAgain: '立即重新检测',
+      pulseRunningTitle: 'AI 正在执行任务',
+      pulseAuthTitle: '需要人工登录验证',
+      pulseCaptchaTitle: '遇到验证码 / 2FA 拦截',
+      pulseStepCounter: (cur, total) => `第 ${cur}/${total} 步`,
+      btnEmergencyStop: '暂停 / 我来接管',
+      btnEmergencyStopped: '已发送急停信号…',
+      btnDismissPulse: '知道了，继续操作',
     },
     en: {
       appName: 'AirBrowse',
@@ -241,6 +248,13 @@
       onbExistTitle: 'Local Service Ready — Connect Your AI Client',
       onbBackConsole: 'Open Console Dashboard →',
       onbCheckAgain: 'Check Again',
+      pulseRunningTitle: 'AI Task Running',
+      pulseAuthTitle: 'Sign-In Required',
+      pulseCaptchaTitle: 'CAPTCHA / 2FA Gate',
+      pulseStepCounter: (cur, total) => `Step ${cur}/${total}`,
+      btnEmergencyStop: 'Pause / Take Over',
+      btnEmergencyStopped: 'Stopping…',
+      btnDismissPulse: 'Got It',
     },
   };
 

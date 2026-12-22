@@ -245,6 +245,7 @@ export class ExtensionBridgeServer {
   private clients = new Map<string, ConnectedExtensionClient>();
   private tabOwnerMap = new Map<number, string>();
   private commandCounter = 0;
+  private userInterruptedAt = 0;
 
   constructor(options: ExtensionBridgeOptions = {}) {
     const config = loadConfig();
@@ -492,6 +493,18 @@ export class ExtensionBridgeServer {
         ts: now,
         consoleUrl: this.consoleUrl,
       });
+      return;
+    }
+
+    if (type === 'user_interrupted') {
+      this.userInterruptedAt = Date.now();
+      for (const c of this.clients.values()) {
+        for (const [id, pending] of c.pendingCommands.entries()) {
+          clearTimeout(pending.timer);
+          pending.reject(new Error('USER_INTERRUPTED: Task paused by user from Companion Extension'));
+          c.pendingCommands.delete(id);
+        }
+      }
       return;
     }
 
@@ -971,6 +984,12 @@ export class ExtensionBridgeServer {
           const method = typeof body.method === 'string' ? body.method.trim() : '';
           if (!method) {
             this.sendJson(res, 400, { ok: false, error: 'Missing command method' });
+            return;
+          }
+          if (method === '__consumeInterrupt') {
+            const interrupted = this.userInterruptedAt > 0 && Date.now() - this.userInterruptedAt <= 30_000;
+            this.userInterruptedAt = 0;
+            this.sendJson(res, 200, { ok: true, result: { interrupted } });
             return;
           }
           const params =

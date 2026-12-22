@@ -578,6 +578,8 @@ export function buildScriptViews(params: {
 
     let lastLoadedWindow = null;
     let lastLoadedDecisionOn = null;
+    let latestAllTimeMilestones = null;
+    let dismissedMilestones = [];
     async function loadStatsData(isAutoPoll = false) {
       const reqWindow = currentWindow;
       const data = await api('/api/stats?window=' + reqWindow + '&trendDays=30');
@@ -604,6 +606,8 @@ export function buildScriptViews(params: {
       latestRecentDistill = data.recentDistill || [];
       latestRecentTraces = data.recentTraces || [];
       latestEnv = data.env;
+      latestAllTimeMilestones = data.allTimeMilestones || null;
+      dismissedMilestones = Array.isArray(data.dismissedMilestones) ? data.dismissedMilestones : [];
       renderDashboard(shouldAnimate);
     }
 

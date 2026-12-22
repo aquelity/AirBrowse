@@ -2902,4 +2902,6 @@ html:has(#sys-dialog[open]){overflow:hidden}
 }
 
 @media(min-width:1600px){#sys-dock #about-star-btn{gap:14px}}
+.console-notice-milestone{border-color:rgba(5,150,105,.32);background:linear-gradient(135deg,rgba(16,185,129,.09),rgba(5,150,105,.03))}
+.console-notice-milestone .console-notice-icon{color:#059669}
 `;

@@ -178,6 +178,7 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 
 export interface UiPersistedState {
   lastSeenVersion?: string;
+  dismissedMilestones?: string[];
 }
 
 export function getUiStatePath(homeDir: string): string {
@@ -189,11 +190,21 @@ export function readUiState(homeDir: string): UiPersistedState {
   try {
     if (!fs.existsSync(filePath)) return {};
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as Record<string, unknown>;
+    const dismissedMilestones = Array.isArray(raw.dismissedMilestones)
+      ? Array.from(
+          new Set(
+            raw.dismissedMilestones
+              .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+              .map((v) => v.trim())
+          )
+        )
+      : undefined;
     return {
       lastSeenVersion:
         typeof raw.lastSeenVersion === 'string' && raw.lastSeenVersion.trim()
           ? raw.lastSeenVersion.trim()
           : undefined,
+      ...(dismissedMilestones && dismissedMilestones.length > 0 ? { dismissedMilestones } : {}),
     };
   } catch {
     return {};
@@ -496,6 +507,8 @@ export async function startUiServer(options: {
           const trendDays = parsedUrl.searchParams.get('trendDays') === '30' ? 30 : 15;
           const events = readTelemetryEvents(config.metricsPath);
           const summary = aggregateStats(events, window);
+          const allTimeSummary = window === 'all' ? summary : aggregateStats(events, 'all');
+          const uiState = readUiState(config.homeDir);
           const dailySeries = buildDailySeries(events, trendDays);
           const recentDistill = buildRecentDistillSeries(events, window, 20);
           const recentTraces = buildRecentTraces(events, window, 30);
@@ -506,7 +519,18 @@ export async function startUiServer(options: {
               ? `${detected.channel === 'msedge' ? 'Microsoft Edge' : 'Google Chrome'} (${config.browser.headless ? 'Headless' : 'Headed'})`
               : 'Not detected',
           };
-          sendJson(res, 200, { summary, dailySeries, recentDistill, recentTraces, env: envSummary });
+          sendJson(res, 200, {
+            summary,
+            dailySeries,
+            recentDistill,
+            recentTraces,
+            env: envSummary,
+            allTimeMilestones: {
+              savedTokens: allTimeSummary.estimatedSavedMainTokens,
+              deterministicSteps: allTimeSummary.deterministicSteps,
+            },
+            dismissedMilestones: uiState.dismissedMilestones ?? [],
+          });
           return;
         }
 
@@ -753,6 +777,21 @@ export async function startUiServer(options: {
             html = buildHtml();
           }
           sendJson(res, 200, { ok: true, lastSeenVersion: seenVersion });
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/ui/milestone-dismissed') {
+          const body = await readJsonBody(req);
+          const milestoneId = typeof body.milestoneId === 'string' ? body.milestoneId.trim() : '';
+          if (!milestoneId) {
+            sendJson(res, 400, { ok: false, error: 'Missing milestoneId' });
+            return;
+          }
+          const config = loadConfig();
+          const current = readUiState(config.homeDir);
+          const nextDismissed = Array.from(new Set([...(current.dismissedMilestones ?? []), milestoneId]));
+          writeUiState(config.homeDir, { dismissedMilestones: nextDismissed });
+          sendJson(res, 200, { ok: true, dismissedMilestones: nextDismissed });
           return;
         }
 

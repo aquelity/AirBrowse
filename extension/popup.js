@@ -282,10 +282,63 @@
     }
 
     if (isOnline) {
+      renderTaskPulse();
       renderSavings();
       renderDomainProtection();
     } else {
       renderDisconnectedDiagnostics();
+    }
+  }
+
+  function renderTaskPulse() {
+    const card = document.getElementById('task-pulse-card');
+    if (!card) return;
+    const pulse = currentState && currentState.taskPulse;
+    if (!pulse) {
+      card.classList.add('hidden');
+      card.classList.remove('is-gate');
+      return;
+    }
+    const L = I18N.getDict(currentLang);
+    const isGate = pulse.status === 'auth_required' || pulse.status === 'captcha_required';
+    card.classList.remove('hidden');
+    card.classList.toggle('is-gate', isGate);
+    const titleEl = document.getElementById('lbl-pulse-title');
+    if (pulse.status === 'auth_required') {
+      titleEl.textContent = L.pulseAuthTitle;
+    } else if (pulse.status === 'captcha_required') {
+      titleEl.textContent = L.pulseCaptchaTitle;
+    } else {
+      titleEl.textContent = L.pulseRunningTitle;
+    }
+    const stepEl = document.getElementById('val-pulse-step');
+    if (!isGate && pulse.stepIndex && pulse.totalSteps) {
+      stepEl.textContent = L.pulseStepCounter(pulse.stepIndex, pulse.totalSteps);
+      stepEl.classList.remove('hidden');
+    } else {
+      stepEl.classList.add('hidden');
+    }
+    let host = '';
+    try {
+      if (pulse.url) host = new URL(pulse.url).hostname;
+    } catch {}
+    const metaEl = document.getElementById('val-pulse-meta');
+    metaEl.textContent = [pulse.title, host].filter(Boolean).join(' · ') || host || '';
+    metaEl.classList.toggle('hidden', !metaEl.textContent);
+    const sumEl = document.getElementById('val-pulse-summary');
+    sumEl.textContent = pulse.stepSummary || '';
+    sumEl.classList.toggle('hidden', !sumEl.textContent);
+    const stopBtn = document.getElementById('btn-emergency-stop');
+    const dismissBtn = document.getElementById('btn-dismiss-pulse');
+    if (isGate) {
+      stopBtn.classList.add('hidden');
+      dismissBtn.textContent = L.btnDismissPulse;
+      dismissBtn.classList.remove('hidden');
+    } else {
+      dismissBtn.classList.add('hidden');
+      stopBtn.disabled = false;
+      stopBtn.textContent = L.btnEmergencyStop;
+      stopBtn.classList.remove('hidden');
     }
   }
 
@@ -471,6 +524,30 @@
       btn.classList.remove('btn-copied');
     }, 1800);
   });
+
+  document.getElementById('btn-emergency-stop').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-emergency-stop');
+    const L = I18N.getDict(currentLang);
+    btn.disabled = true;
+    btn.textContent = L.btnEmergencyStopped;
+    await sendMsg({ action: 'emergencyStopTask' });
+    setTimeout(() => { void refreshAll(); }, 350);
+  });
+
+  document.getElementById('btn-dismiss-pulse').addEventListener('click', async () => {
+    await sendMsg({ action: 'dismissTaskPulse' });
+    await refreshAll();
+  });
+
+  setInterval(async () => {
+    if (!currentState || !currentState.connected) return;
+    if (!currentState.taskPulse || !currentState.taskPulse.active) return;
+    const nextState = await sendMsg({ action: 'getState' });
+    if (nextState) {
+      currentState = nextState;
+      renderTaskPulse();
+    }
+  }, 1200);
 
   document.getElementById('card-today-savings').addEventListener('click', async () => {
     await sendMsg({ action: 'openConsole' });

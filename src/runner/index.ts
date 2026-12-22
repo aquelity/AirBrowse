@@ -11,6 +11,7 @@ import {
   type DecisionProvider,
 } from '../decision/index.js';
 import { distillPage, type DistilledCandidate } from '../distiller/index.js';
+import { probeInteractiveGate } from '../distiller/gate-detector.js';
 import {
   appendTelemetryEvent,
   estimateDecisionCostUsd,
@@ -685,6 +686,34 @@ export class SmartBrowseRunner {
     const { result, currentUrl, pageState } = await this.sessions.runExclusive(resolvedPageId, async (page, state) => {
       const beforeUrl = page.url();
       const beforeDiagSeq = state.nextDiagSeq;
+      if (typeof this.sessions.consumeUserInterrupt === 'function' && (await this.sessions.consumeUserInterrupt())) {
+        return {
+          result: {
+            status: 'user_interrupted' as StepStatus,
+            action: step.action,
+            deterministic: true,
+            verification: { status: 'skipped' as const, evidence: 'Paused by user from Companion Extension' },
+            reason: 'User paused AI execution to take over manually.',
+            resumeHint: 'Wait for the user to finish manual actions or confirm before resuming.',
+            decisionCalls: 0,
+            decisionInputTokens: 0,
+            rawSnapshotBytes: 0,
+            latencyMs: Date.now() - start,
+          },
+          currentUrl: page.url(),
+          pageState: state,
+        };
+      }
+      if (typeof this.sessions.publishTaskPulse === 'function') {
+        void this.sessions.publishTaskPulse(state, {
+          active: true,
+          status: 'running',
+          stepSummary: step.intent || step.action,
+          stepIndex: 1,
+          totalSteps: 1,
+          url: beforeUrl,
+        });
+      }
       if ((step.onDialog || step.dialogText !== undefined) && typeof this.sessions.setDialogPolicy === 'function') {
         await this.sessions.setDialogPolicy(state, {
           action: step.onDialog ?? 'accept',
@@ -694,10 +723,37 @@ export class SmartBrowseRunner {
       let stepRes: SingleStepResult;
       try {
         stepRes = await this.runStepOnPage(config, page, state.observationVersion, step);
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : String(err);
+        if (/USER_INTERRUPTED/i.test(errMsg)) {
+          stepRes = {
+            status: 'user_interrupted',
+            action: step.action,
+            deterministic: true,
+            verification: { status: 'skipped', evidence: 'Paused by user from Companion Extension' },
+            reason: 'User paused AI execution to take over manually.',
+            resumeHint: 'Wait for the user to finish manual actions or confirm before resuming.',
+            decisionCalls: 0,
+            decisionInputTokens: 0,
+            rawSnapshotBytes: 0,
+            latencyMs: Date.now() - start,
+          };
+        } else {
+          throw err;
+        }
       } finally {
         if (typeof this.sessions.setDialogPolicy === 'function') {
           await this.sessions.setDialogPolicy(state, undefined);
         }
+      }
+      if (typeof this.sessions.publishTaskPulse === 'function') {
+        const isGate = stepRes.status === 'auth_required' || stepRes.status === 'captcha_required';
+        void this.sessions.publishTaskPulse(state, {
+          active: false,
+          status: isGate ? stepRes.status : 'idle',
+          stepSummary: isGate ? (stepRes.reason ?? '') : '',
+          url: page.url(),
+        });
       }
       state.observationVersion += 1;
       let activePage = page;
@@ -819,6 +875,7 @@ export class SmartBrowseRunner {
     let downloads: RunStepsResult['downloads'];
     const collectedDialogs: NonNullable<RunStepsResult['dialogs']> = [];
     let openedTab: RunStepsResult['openedTab'];
+    let resumeHint: string | undefined;
     const resolvedPageId = typeof this.sessions.resolvePageId === 'function'
       ? await this.sessions.resolvePageId(config, options.pageId)
       : options.pageId;
@@ -842,9 +899,27 @@ export class SmartBrowseRunner {
           break;
         }
 
+        if (typeof this.sessions.consumeUserInterrupt === 'function' && (await this.sessions.consumeUserInterrupt())) {
+          finalStatus = 'user_interrupted';
+          stoppedAtStep = i;
+          stopReason = 'User paused AI execution to take over manually.';
+          resumeHint = 'Wait for the user to finish manual actions or confirm before resuming.';
+          break;
+        }
+
         const step = stepsToRun[i];
         const stepBeforeUrl = activePage.url();
         const stepBeforeDiagSeq = activeState.nextDiagSeq;
+        if (typeof this.sessions.publishTaskPulse === 'function') {
+          void this.sessions.publishTaskPulse(activeState, {
+            active: true,
+            status: 'running',
+            stepSummary: step.intent || step.action,
+            stepIndex: i + 1,
+            totalSteps: stepsToRun.length,
+            url: stepBeforeUrl,
+          });
+        }
         if ((step.onDialog || step.dialogText !== undefined) && typeof this.sessions.setDialogPolicy === 'function') {
           await this.sessions.setDialogPolicy(activeState, {
             action: step.onDialog ?? 'accept',
@@ -854,6 +929,24 @@ export class SmartBrowseRunner {
         let stepRes: SingleStepResult;
         try {
           stepRes = await this.runStepOnPage(config, activePage, activeState.observationVersion, step);
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          if (/USER_INTERRUPTED/i.test(errMsg)) {
+            stepRes = {
+              status: 'user_interrupted',
+              action: step.action,
+              deterministic: true,
+              verification: { status: 'skipped', evidence: 'Paused by user from Companion Extension' },
+              reason: 'User paused AI execution to take over manually.',
+              resumeHint: 'Wait for the user to finish manual actions or confirm before resuming.',
+              decisionCalls: 0,
+              decisionInputTokens: 0,
+              rawSnapshotBytes: 0,
+              latencyMs: Date.now() - start,
+            };
+          } else {
+            throw err;
+          }
         } finally {
           if (typeof this.sessions.setDialogPolicy === 'function') {
             await this.sessions.setDialogPolicy(activeState, undefined);
@@ -879,6 +972,7 @@ export class SmartBrowseRunner {
           finalStatus = stepRes.status;
           stoppedAtStep = i;
           stopReason = stepRes.reason ?? `Step ${i + 1} stopped with status ${stepRes.status}`;
+          resumeHint = stepRes.resumeHint;
           alternatives = stepRes.alternatives;
           break;
         }
@@ -932,6 +1026,15 @@ export class SmartBrowseRunner {
         stopReason = `Step limit (${maxSteps}) reached with ${options.steps.length - maxSteps} remaining steps`;
       }
 
+      if (typeof this.sessions.publishTaskPulse === 'function') {
+        const isGate = finalStatus === 'auth_required' || finalStatus === 'captcha_required';
+        void this.sessions.publishTaskPulse(activeState, {
+          active: false,
+          status: isGate ? finalStatus : 'idle',
+          stepSummary: isGate ? (stopReason ?? '') : '',
+          url: activePage.url(),
+        });
+      }
       pageFeedback = await capturePageFeedback(activePage, beforeUrl);
       diagnostics = this.sessions.collectDiagnostics(activeState, { sinceSeq: beforeDiagSeq, maxItems: 6 });
       downloads = await this.sessions.collectDownloads(activeState, { sinceSeq: beforeDiagSeq, waitMs: 3000, maxItems: 5 });
@@ -951,6 +1054,7 @@ export class SmartBrowseRunner {
       completedSteps,
       stoppedAtStep,
       stopReason,
+      ...(resumeHint ? { resumeHint } : {}),
       alternatives,
       ...(pageFeedback ? { pageFeedback } : {}),
       ...(diagnostics ? { diagnostics } : {}),
@@ -1498,6 +1602,27 @@ export class SmartBrowseRunner {
           latencyMs: Date.now() - start,
         };
       }
+    }
+
+    // 2.5 Deterministic zero-AI auth / CAPTCHA / 2FA gate early-stop (AB-044)
+    const gate = await probeInteractiveGate(page, {
+      action: step.action,
+      intent: step.intent,
+      selector: step.selector,
+    });
+    if (gate) {
+      return {
+        status: gate.status,
+        action: step.action,
+        deterministic: true,
+        verification: { status: 'skipped', evidence: gate.reason },
+        reason: gate.reason,
+        resumeHint: gate.resumeHint,
+        decisionCalls: 0,
+        decisionInputTokens: 0,
+        rawSnapshotBytes: 0,
+        latencyMs: Date.now() - start,
+      };
     }
 
     // 3. Distill DOM candidates within 1,500~3,500 tokens budget

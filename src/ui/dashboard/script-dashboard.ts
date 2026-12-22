@@ -815,6 +815,43 @@ export const DASHBOARD_SCRIPT_CHARTS = `    function renderRingSvg(pct, size, st
 
       renderBreakdownTable();
       renderRecentTraces();
+      renderMilestoneBanner();
+    }
+
+    function renderMilestoneBanner() {
+      const banner = document.getElementById('milestone-banner');
+      if (!banner) return;
+      const m = latestAllTimeMilestones || (latestStats ? {
+        savedTokens: latestStats.estimatedSavedMainTokens || 0,
+        deterministicSteps: latestStats.deterministicSteps || 0,
+      } : null);
+      if (!m) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const dismissed = Array.isArray(dismissedMilestones) ? dismissedMilestones : [];
+      let milestoneId = '';
+      if ((m.savedTokens || 0) >= 100000 && !dismissed.includes('tokens_100k')) {
+        milestoneId = 'tokens_100k';
+      } else if ((m.deterministicSteps || 0) >= 10 && !dismissed.includes('det_10')) {
+        milestoneId = 'det_10';
+      }
+      if (!milestoneId) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const L = t();
+      banner.dataset.milestoneId = milestoneId;
+      if (milestoneId === 'tokens_100k') {
+        document.getElementById('lbl-milestone-title').textContent = L.milestoneTokensTitle;
+        document.getElementById('lbl-milestone-desc').textContent = L.milestoneTokensDesc(fmtHeroTokens(m.savedTokens));
+      } else {
+        document.getElementById('lbl-milestone-title').textContent = L.milestoneDetTitle;
+        document.getElementById('lbl-milestone-desc').textContent = L.milestoneDetDesc(String(m.deterministicSteps));
+      }
+      document.getElementById('btn-milestone-share').textContent = L.btnMilestoneShare;
+      document.getElementById('btn-milestone-dismiss').textContent = L.btnMilestoneDismiss;
+      banner.classList.remove('hidden');
     }
 
     function renderGuideView() {

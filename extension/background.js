@@ -34,6 +34,8 @@ const tabDialogPolicies = new Map();
 const tabDialogs = new Map();
 // Map<openerTabId, { tabId, url, title, createdAt }>
 const recentChildTabs = new Map();
+// Live AI task execution pulse / gate prompt state (AB-047 & AB-044)
+let activeTaskPulse = null;
 
 const CAPSULE_HOST_ID = '__airbrowse_takeover_capsule__';
 
@@ -417,6 +419,19 @@ function updateBadge() {
     });
   } else {
     chrome.action.setIcon({ path: DEFAULT_ICON_PATHS }).catch(() => {});
+  }
+  if (activeTaskPulse && (activeTaskPulse.status === 'auth_required' || activeTaskPulse.status === 'captcha_required')) {
+    chrome.action.setBadgeText({ text: '!' });
+    chrome.action.setBadgeBackgroundColor({ color: '#d97706' });
+    return;
+  }
+  if (activeTaskPulse && activeTaskPulse.active) {
+    const badgeLabel = typeof activeTaskPulse.stepIndex === 'number' && activeTaskPulse.stepIndex > 0
+      ? String(activeTaskPulse.stepIndex)
+      : '●';
+    chrome.action.setBadgeText({ text: badgeLabel });
+    chrome.action.setBadgeBackgroundColor({ color: '#2563eb' });
+    return;
   }
   if (count > 0) {
     chrome.action.setBadgeText({ text: String(count) });
@@ -813,6 +828,27 @@ async function handleBridgeCommand(msg) {
       } else {
         result = null;
       }
+    } else if (method === 'updateTaskPulse') {
+      const pulseStatus = typeof params.status === 'string' ? params.status : (params.active ? 'running' : 'idle');
+      if (params.active || pulseStatus === 'auth_required' || pulseStatus === 'captcha_required') {
+        const tabId = typeof params.tabId === 'number' ? params.tabId : undefined;
+        const managed = tabId !== undefined ? managedTabs.get(tabId) : undefined;
+        activeTaskPulse = {
+          active: Boolean(params.active),
+          status: pulseStatus,
+          stepSummary: typeof params.stepSummary === 'string' ? params.stepSummary : '',
+          stepIndex: typeof params.stepIndex === 'number' ? params.stepIndex : undefined,
+          totalSteps: typeof params.totalSteps === 'number' ? params.totalSteps : undefined,
+          tabId,
+          title: (typeof params.title === 'string' && params.title) || (managed && managed.title) || '',
+          url: (typeof params.url === 'string' && params.url) || (managed && managed.url) || '',
+          updatedAt: Date.now(),
+        };
+      } else {
+        activeTaskPulse = null;
+      }
+      updateBadge();
+      result = { ok: true };
     } else if (method === 'setAllowAiControl') {
       await saveSettings({ allowAiControl: Boolean(params.allowAiControl) });
       result = { allowAiControl: settings.allowAiControl };
@@ -1258,6 +1294,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         diagnostic: connected
           ? { code: 'connected', port: settings.port, version: bridgeVersion }
           : lastDiagnostic,
+        taskPulse:
+          activeTaskPulse && (!activeTaskPulse.active || Date.now() - activeTaskPulse.updatedAt <= 120000)
+            ? activeTaskPulse
+            : null,
         managedTabs: serializeManagedTabs(),
         activeTab: activeTab
           ? {
@@ -1431,6 +1471,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     if (action === 'openOnboarding') {
       await chrome.tabs.create({ url: chrome.runtime.getURL('onboarding.html') });
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (action === 'emergencyStopTask') {
+      sendWsMessage({
+        type: 'user_interrupted',
+        reason: 'User paused AI execution from Companion Extension popup',
+        ts: Date.now(),
+      });
+      activeTaskPulse = null;
+      updateBadge();
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (action === 'dismissTaskPulse') {
+      activeTaskPulse = null;
+      updateBadge();
       sendResponse({ ok: true });
       return;
     }

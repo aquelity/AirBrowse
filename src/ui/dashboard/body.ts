@@ -69,6 +69,19 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
         </div>
         <button class="btn" type="button" id="btn-dismiss-console-notice"></button>
       </div>
+      <div id="milestone-banner" class="console-notice console-notice-milestone hidden">
+        <div class="console-notice-body">
+          <svg class="console-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <div>
+            <div class="console-notice-title" id="lbl-milestone-title"></div>
+            <div class="console-notice-desc" id="lbl-milestone-desc"></div>
+          </div>
+        </div>
+        <div class="console-notice-actions">
+          <button class="btn btn-primary" type="button" id="btn-milestone-share"></button>
+          <button class="btn" type="button" id="btn-milestone-dismiss"></button>
+        </div>
+      </div>
       <div class="toolbar">
         <div class="segmented" id="window-control">
           <button class="seg-btn" data-window="today"></button>

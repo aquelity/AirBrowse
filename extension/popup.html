@@ -63,6 +63,23 @@
 
     <!-- Connected View (Flat, Hairline-Divided, Zero Box-in-Box) -->
     <section class="popup-connected hidden" id="view-connected">
+      <!-- Live AI Task Pulse & One-Click Emergency Stop (AB-047 / AB-044) -->
+      <div class="task-pulse-card hidden" id="task-pulse-card">
+        <div class="task-pulse-head">
+          <div class="task-pulse-title-wrap">
+            <span class="pulse-dot" id="pulse-dot"></span>
+            <span class="task-pulse-title" id="lbl-pulse-title"></span>
+          </div>
+          <span class="task-pulse-step num hidden" id="val-pulse-step"></span>
+        </div>
+        <div class="task-pulse-meta" id="val-pulse-meta"></div>
+        <div class="task-pulse-summary hidden" id="val-pulse-summary"></div>
+        <div class="task-pulse-actions">
+          <button class="btn pulse-stop-btn btn-full hidden" id="btn-emergency-stop" type="button"></button>
+          <button class="btn btn-secondary btn-full hidden" id="btn-dismiss-pulse" type="button"></button>
+        </div>
+      </div>
+
       <!-- Permanent Hero: All-Time Savings on Top + Today Sub-Row Below -->
       <button class="value-hero" id="card-today-savings" type="button">
         <div class="value-hero-head">

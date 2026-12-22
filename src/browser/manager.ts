@@ -1097,6 +1097,47 @@ export class BrowserSessionManager {
     await updateTakeoverCapsule(state.page, state.savedTokens, safeDelta, config.ui.lang);
   }
 
+  async publishTaskPulse(
+    state: PageState | undefined,
+    pulse: {
+      active: boolean;
+      status?: string;
+      stepSummary?: string;
+      stepIndex?: number;
+      totalSteps?: number;
+      title?: string;
+      url?: string;
+    }
+  ): Promise<void> {
+    if (!this.extensionClient) return;
+    const maybeExt = state?.isExtensionPage ? (state.page as unknown as ExtensionPage) : undefined;
+    const tabId = maybeExt && typeof maybeExt.tabId === 'number' ? maybeExt.tabId : undefined;
+    await this.extensionClient
+      .sendCommand(
+        'updateTaskPulse',
+        {
+          tabId,
+          active: pulse.active,
+          status: pulse.status ?? (pulse.active ? 'running' : 'idle'),
+          stepSummary: pulse.stepSummary ?? '',
+          stepIndex: pulse.stepIndex,
+          totalSteps: pulse.totalSteps,
+          title: pulse.title ?? '',
+          url: pulse.url ?? '',
+        },
+        1200
+      )
+      .catch(() => {});
+  }
+
+  async consumeUserInterrupt(): Promise<boolean> {
+    if (!this.extensionClient) return false;
+    const res = await this.extensionClient
+      .sendCommand('__consumeInterrupt', {}, 1000)
+      .catch(() => null);
+    return Boolean(res && typeof res === 'object' && (res as { interrupted?: boolean }).interrupted);
+  }
+
   async withCapsuleHiddenForScreenshot<T>(page: Page, state: PageState, fn: () => Promise<T>): Promise<T> {
     if (state.isExtensionPage) {
       return fn();
