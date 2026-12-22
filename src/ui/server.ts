@@ -43,6 +43,7 @@ import {
 } from './agent-setup.js';
 import { buildDemoSandboxHtml, runLocalSandboxDemo } from './demo-sandbox.js';
 import { installDesktopShortcut, openInAppWindow, openInDefaultBrowser } from './desktop.js';
+import { runSystemDoctor } from './doctor.js';
 import { buildDashboardHtml } from './html.js';
 import { fetchMoreProducts } from './products-feed.js';
 
@@ -792,6 +793,51 @@ export async function startUiServer(options: {
           const nextDismissed = Array.from(new Set([...(current.dismissedMilestones ?? []), milestoneId]));
           writeUiState(config.homeDir, { dismissedMilestones: nextDismissed });
           sendJson(res, 200, { ok: true, dismissedMilestones: nextDismissed });
+          return;
+        }
+
+        if ((req.method === 'GET' && pathname === '/api/doctor') || (req.method === 'POST' && pathname === '/api/doctor/run')) {
+          const config = loadConfig();
+          const addr = server.address();
+          const consolePort = typeof addr === 'object' && addr ? addr.port : undefined;
+          const report = await runSystemDoctor({ config, consolePort });
+          sendJson(res, 200, report);
+          return;
+        }
+
+        if (req.method === 'POST' && pathname === '/api/doctor/fix') {
+          const body = await readJsonBody(req);
+          const action = typeof body.action === 'string' ? body.action.trim() : '';
+          const config = loadConfig();
+          if (action === 'sync_mcp' || action === 'update_rules') {
+            const requestedIds = Array.isArray(body.targetAgentIds)
+              ? body.targetAgentIds.filter((id): id is SupportedAgentId => typeof id === 'string' && (SUPPORTED_AGENT_IDS as readonly string[]).includes(id))
+              : [];
+            const agents = inspectLocalAgents();
+            const fallbackIds = agents
+              .filter((a) =>
+                action === 'sync_mcp'
+                  ? a.detected && !a.mcpInstalled
+                  : a.detected && a.mcpInstalled && (a.rulesStatus === 'outdated' || a.rulesStatus === 'missing')
+              )
+              .map((a) => a.id);
+            const targetIds = requestedIds.length > 0 ? requestedIds : fallbackIds;
+            const resolvedLang: ResolvedLang = config.ui.lang === 'zh-CN' ? 'zh-CN' : 'en';
+            const results = targetIds.map((agentId) =>
+              installAgentIntegration({
+                agent: agentId,
+                includeRules: true,
+                lang: resolvedLang,
+              })
+            );
+            sendJson(res, 200, {
+              ok: results.every((r) => r.mcpInstalled),
+              fixedCount: results.filter((r) => r.mcpInstalled).length,
+              results,
+            });
+            return;
+          }
+          sendJson(res, 400, { ok: false, error: 'Unsupported fix action' });
           return;
         }
 

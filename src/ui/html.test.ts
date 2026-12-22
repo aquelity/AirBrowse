@@ -392,4 +392,20 @@ describe('dashboard HTML regression guards', () => {
     expect(scriptMatch).not.toBeNull();
     expect(() => new Function(scriptMatch![1])).not.toThrow();
   });
+
+  it('includes AB-048 System Doctor button, modal, and valid script', () => {
+    const html = buildDashboardHtml({
+      token: 'test-token',
+      initialLang: 'zh-CN',
+      version: '1.6.0',
+    });
+    expect(html).toContain('id="btn-run-doctor"');
+    expect(html).toContain('id="doctor-modal"');
+    expect(html).toContain('id="doctor-check-list"');
+    expect(html).toContain('/api/doctor/run');
+    expect(html).toContain('/api/doctor/fix');
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    expect(scriptMatch).not.toBeNull();
+    expect(() => new Function(scriptMatch![1])).not.toThrow();
+  });
 });

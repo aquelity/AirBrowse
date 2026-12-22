@@ -91,6 +91,7 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
           <button class="seg-btn active" data-window="all"></button>
         </div>
         <div class="toolbar-right">
+          <button class="btn" id="btn-run-doctor" type="button"></button>
           <button class="btn" id="btn-refresh"></button>
           <button class="btn btn-primary" id="btn-export-png"></button>
         </div>
@@ -914,6 +915,20 @@ airbrowse stats       # Print terminal savings summary</pre>
       <ul class="whats-new-list" id="whats-new-list"></ul>
       <div class="agent-modal-actions">
         <button class="btn btn-primary" type="button" id="btn-close-whats-new"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="doctor-modal" class="agent-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="doctor-modal-title">
+    <div class="agent-modal-card doctor-modal-card">
+      <div class="doctor-head">
+        <h3 class="agent-modal-title" id="doctor-modal-title" style="margin:0;"></h3>
+        <button class="btn" type="button" id="btn-doctor-rerun"></button>
+      </div>
+      <p class="doctor-summary" id="doctor-modal-summary"></p>
+      <div class="doctor-list" id="doctor-check-list"></div>
+      <div class="agent-modal-actions">
+        <button class="btn btn-primary" type="button" id="btn-close-doctor"></button>
       </div>
     </div>
   </div>

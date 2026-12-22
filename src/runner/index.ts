@@ -12,6 +12,7 @@ import {
 } from '../decision/index.js';
 import { distillPage, type DistilledCandidate } from '../distiller/index.js';
 import { probeInteractiveGate } from '../distiller/gate-detector.js';
+import { extractStructuredTable, formatCompactTableMarkdown, type ExtractedTableData } from '../distiller/table-reader.js';
 import {
   appendTelemetryEvent,
   estimateDecisionCostUsd,
@@ -1115,9 +1116,13 @@ export class SmartBrowseRunner {
     config: ResolvedConfig,
     options: {
       pageId?: string;
-      mode: 'text' | 'structured' | 'diagnostic' | 'form' | 'screenshot';
+      mode: 'text' | 'structured' | 'diagnostic' | 'form' | 'table' | 'screenshot';
       scope?: string;
       maxBytes?: number;
+      tableIndex?: number;
+      rowOffset?: number;
+      rowLimit?: number;
+      nextPage?: boolean;
       fullPage?: boolean;
       quality?: number;
     }
@@ -1129,6 +1134,7 @@ export class SmartBrowseRunner {
     truncated: boolean;
     scopeMatched?: boolean;
     scopeFallback?: 'full_page' | 'viewport';
+    table?: Omit<ExtractedTableData, 'rawBytes'>;
     imageBase64?: string;
     imageMimeType?: 'image/jpeg';
     imageBytes?: number;
@@ -1306,6 +1312,7 @@ export class SmartBrowseRunner {
       let rawText = '';
       let rawSnapshotBytes = 0;
       let scopeMatched: boolean | undefined;
+      let tableMeta: Omit<ExtractedTableData, 'rawBytes'> | undefined;
 
       if (options.mode === 'diagnostic') {
         const distilled = await distillPage(page, {
@@ -1340,6 +1347,19 @@ export class SmartBrowseRunner {
         rawText = extracted.text;
         rawSnapshotBytes = extracted.rawBytes;
         if (options.scope) scopeMatched = Boolean(extracted.scopeMatched);
+      } else if (options.mode === 'table') {
+        const extracted = await extractStructuredTable(page, {
+          scope: options.scope,
+          tableIndex: options.tableIndex,
+          rowOffset: options.rowOffset,
+          rowLimit: options.rowLimit,
+          nextPage: options.nextPage,
+        });
+        rawText = formatCompactTableMarkdown(extracted);
+        rawSnapshotBytes = extracted.rawBytes;
+        if (options.scope) scopeMatched = Boolean(extracted.scopeMatched);
+        const { rawBytes: _ignoredRawBytes, ...restTable } = extracted;
+        tableMeta = restTable;
       } else {
         const extracted = await page.evaluate((scopeText?: string) => {
           const fullText = (document.body?.innerText || '').trim();
@@ -1393,6 +1413,7 @@ export class SmartBrowseRunner {
         truncated,
         ...(scopeMatched !== undefined ? { scopeMatched } : {}),
         ...(scopeMatched === false ? { scopeFallback: 'full_page' as const } : {}),
+        ...(tableMeta ? { table: tableMeta } : {}),
         rawSnapshotBytes,
       };
     });
@@ -1450,6 +1471,7 @@ export class SmartBrowseRunner {
       truncated: payload.truncated,
       ...(payload.scopeMatched !== undefined ? { scopeMatched: payload.scopeMatched } : {}),
       ...(payload.scopeFallback ? { scopeFallback: payload.scopeFallback } : {}),
+      ...(payload.table ? { table: payload.table } : {}),
       metrics,
     };
   }

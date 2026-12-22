@@ -158,12 +158,16 @@ export function createSmartBrowseMcpServer() {
 
   server.tool(
     'browser_read',
-    'Read bounded text, form fields (mode="form" returns field values, limits, errors & button states with passwords masked), structured content, diagnostic elements, or an on-demand compressed JPEG screenshot (mode="screenshot", optional CSS scope for cropped element capture) on demand. scope accepts a CSS selector (e.g. #importPreview, canvas) or section text (maxBytes defaults to 4000, capped at 16000 for text modes).',
+    'Read bounded text, form fields (mode="form" returns field values, limits, errors & button states with passwords masked), structured tables with incremental row slicing & pagination (mode="table" with optional tableIndex, rowOffset, rowLimit, nextPage), structured content, diagnostic elements, or an on-demand compressed JPEG screenshot (mode="screenshot", optional CSS scope for cropped element capture). scope accepts a CSS selector (e.g. #importPreview, table, canvas) or section text (maxBytes defaults to 4000, capped at 16000 for text modes).',
     {
       pageId: z.string().optional(),
-      mode: z.enum(['text', 'structured', 'diagnostic', 'form', 'screenshot']).default('text'),
+      mode: z.enum(['text', 'structured', 'diagnostic', 'form', 'table', 'screenshot']).default('text'),
       scope: z.string().optional(),
       maxBytes: z.number().int().positive().optional(),
+      tableIndex: z.number().int().min(0).optional(),
+      rowOffset: z.number().int().min(0).optional(),
+      rowLimit: z.number().int().min(1).max(200).optional(),
+      nextPage: z.boolean().optional(),
       fullPage: z.boolean().optional(),
       quality: z.number().int().min(30).max(95).optional(),
     },

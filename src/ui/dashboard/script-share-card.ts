@@ -967,6 +967,115 @@ export const DASHBOARD_SCRIPT_SHARE_CARD = `    function exportShareCardPng() {
         void dismissActiveMilestone(milestoneId);
       };
     }
+
+    function renderDoctorReport(report) {
+      const L = t();
+      const isZh = lang === 'zh-CN';
+      const summaryEl = document.getElementById('doctor-modal-summary');
+      const listEl = document.getElementById('doctor-check-list');
+      if (!summaryEl || !listEl) return;
+      const s = report.summary || { pass: 0, warn: 0, fail: 0 };
+      summaryEl.textContent =
+        s.warn === 0 && s.fail === 0
+          ? L.doctorSummaryHealthy(report.durationMs || 0)
+          : L.doctorSummaryIssues(s.pass, s.warn, s.fail, report.durationMs || 0);
+      listEl.innerHTML = '';
+      (report.checks || []).forEach((chk) => {
+        const row = document.createElement('div');
+        row.className = 'doctor-item';
+        const main = document.createElement('div');
+        main.className = 'doctor-item-main';
+        const dot = document.createElement('span');
+        dot.className = 'doctor-dot ' + (chk.status || 'pass');
+        const copy = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'doctor-item-title';
+        title.textContent = isZh ? chk.titleZh : chk.titleEn;
+        const detail = document.createElement('div');
+        detail.className = 'doctor-item-detail';
+        detail.textContent = isZh ? chk.detailZh : chk.detailEn;
+        copy.appendChild(title);
+        copy.appendChild(detail);
+        main.appendChild(dot);
+        main.appendChild(copy);
+        row.appendChild(main);
+
+        if (chk.status !== 'pass' && chk.fixAction) {
+          const fixBtn = document.createElement('button');
+          fixBtn.type = 'button';
+          fixBtn.className = 'btn doctor-item-fix' + (chk.status === 'fail' ? ' btn-primary' : '');
+          if (chk.fixAction === 'sync_mcp') fixBtn.textContent = L.doctorFixMcp;
+          else if (chk.fixAction === 'update_rules') fixBtn.textContent = L.doctorFixRules;
+          else if (chk.fixAction === 'open_extension_guide') fixBtn.textContent = L.doctorFixGuide;
+          else fixBtn.textContent = L.doctorFixSettings;
+
+          fixBtn.onclick = async () => {
+            if (chk.fixAction === 'open_extension_guide') {
+              document.getElementById('doctor-modal')?.classList.add('hidden');
+              document.getElementById('tab-mcp')?.click();
+              return;
+            }
+            if (chk.fixAction === 'open_settings') {
+              document.getElementById('doctor-modal')?.classList.add('hidden');
+              document.getElementById('tab-settings')?.click();
+              return;
+            }
+            fixBtn.disabled = true;
+            fixBtn.textContent = L.doctorFixing;
+            try {
+              const res = await api('/api/doctor/fix', {
+                method: 'POST',
+                body: JSON.stringify({
+                  action: chk.fixAction,
+                  targetAgentIds: chk.targetAgentIds || [],
+                }),
+              });
+              showToast(L.doctorFixedToast(res.fixedCount || 0), 'ok');
+              await runDoctorCheck();
+            } catch (err) {
+              showToast(err instanceof Error ? err.message : String(err), 'warn');
+              fixBtn.disabled = false;
+            }
+          };
+          row.appendChild(fixBtn);
+        }
+        listEl.appendChild(row);
+      });
+    }
+
+    async function runDoctorCheck() {
+      const modal = document.getElementById('doctor-modal');
+      const summaryEl = document.getElementById('doctor-modal-summary');
+      const listEl = document.getElementById('doctor-check-list');
+      const rerunBtn = document.getElementById('btn-doctor-rerun');
+      if (!modal || !summaryEl || !listEl) return;
+      const L = t();
+      modal.classList.remove('hidden');
+      summaryEl.textContent = L.doctorRunning;
+      listEl.innerHTML = '';
+      if (rerunBtn) rerunBtn.disabled = true;
+      try {
+        const report = await api('/api/doctor/run', { method: 'POST', body: '{}' });
+        renderDoctorReport(report);
+      } catch (err) {
+        summaryEl.textContent = err instanceof Error ? err.message : String(err);
+      } finally {
+        if (rerunBtn) rerunBtn.disabled = false;
+      }
+    }
+
+    const btnRunDoctor = document.getElementById('btn-run-doctor');
+    if (btnRunDoctor) btnRunDoctor.onclick = () => void runDoctorCheck();
+    const btnDoctorRerun = document.getElementById('btn-doctor-rerun');
+    if (btnDoctorRerun) btnDoctorRerun.onclick = () => void runDoctorCheck();
+    const btnCloseDoctor = document.getElementById('btn-close-doctor');
+    if (btnCloseDoctor) btnCloseDoctor.onclick = () => document.getElementById('doctor-modal')?.classList.add('hidden');
+    const doctorModalEl = document.getElementById('doctor-modal');
+    if (doctorModalEl) {
+      doctorModalEl.addEventListener('click', (ev) => {
+        if (ev.target === doctorModalEl) doctorModalEl.classList.add('hidden');
+      });
+    }
     document.getElementById('btn-reset-stats').onclick = () => {
       document.getElementById('reset-stats-done').classList.add('hidden');
       document.getElementById('btn-reset-stats').classList.add('hidden');

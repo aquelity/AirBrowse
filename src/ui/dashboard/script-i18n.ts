@@ -61,6 +61,19 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         milestoneDetDesc: (steps) => '已有 ' + steps + ' 步操作实现确定性直通（零判断型 AI 调用），生成一张高清 PNG 战绩卡分享成果吧。',
         btnMilestoneShare: '生成我的战绩卡',
         btnMilestoneDismiss: '不再提示',
+        btnDoctor: '一键体检',
+        doctorTitle: '全链路体检（Doctor）',
+        doctorRunning: '正在并行检查本地服务、伴侣扩展、MCP 客户端、引导规则与判断型 AI…',
+        doctorSummaryHealthy: (ms) => '全部 5 项核心节点绿灯通过（耗时 ' + ms + 'ms）',
+        doctorSummaryIssues: (pass, warn, fail, ms) => pass + ' 项正常 · ' + warn + ' 项待优化 · ' + fail + ' 项异常（' + ms + 'ms）',
+        doctorRerun: '重新体检',
+        doctorClose: '关闭',
+        doctorFixMcp: '一键写入 MCP',
+        doctorFixRules: '一键更新规则',
+        doctorFixGuide: '前往接入指南',
+        doctorFixSettings: '前往参数配置',
+        doctorFixing: '修复中…',
+        doctorFixedToast: (n) => '已自动修复 ' + n + ' 个客户端配置，正在复检…',
         resetStats: '清空统计',
         themeToDark: '暗黑',
         themeToLight: '浅色',
@@ -466,6 +479,19 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         milestoneDetDesc: (steps) => steps + ' steps completed via deterministic zero-AI execution. Generate a crisp PNG share card!',
         btnMilestoneShare: 'Generate Share Card',
         btnMilestoneDismiss: 'Don’t Show Again',
+        btnDoctor: 'Doctor',
+        doctorTitle: 'System Health Doctor',
+        doctorRunning: 'Checking local service, extension bridge, MCP clients, rules & Decision AI…',
+        doctorSummaryHealthy: (ms) => 'All 5 core checks passed (' + ms + 'ms)',
+        doctorSummaryIssues: (pass, warn, fail, ms) => pass + ' passed · ' + warn + ' warnings · ' + fail + ' failed (' + ms + 'ms)',
+        doctorRerun: 'Re-run',
+        doctorClose: 'Close',
+        doctorFixMcp: 'Fix MCP',
+        doctorFixRules: 'Update Rules',
+        doctorFixGuide: 'Open Guide',
+        doctorFixSettings: 'Open Settings',
+        doctorFixing: 'Fixing…',
+        doctorFixedToast: (n) => 'Fixed ' + n + ' client(s), re-checking…',
         themeToDark: 'Dark',
         themeToLight: 'Light',
         copiedInline: 'Copied',
@@ -942,6 +968,14 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
       document.querySelectorAll('#window-control .seg-btn').forEach((b) => { b.textContent = winLabels[b.dataset.window]; });
       document.getElementById('btn-refresh').textContent = L.refresh;
       document.getElementById('btn-export-png').textContent = L.exportPng;
+      const btnDoctor = document.getElementById('btn-run-doctor');
+      if (btnDoctor) btnDoctor.textContent = L.btnDoctor;
+      const docTitle = document.getElementById('doctor-modal-title');
+      if (docTitle) docTitle.textContent = L.doctorTitle;
+      const docRerun = document.getElementById('btn-doctor-rerun');
+      if (docRerun) docRerun.textContent = L.doctorRerun;
+      const docClose = document.getElementById('btn-close-doctor');
+      if (docClose) docClose.textContent = L.doctorClose;
       document.getElementById('lbl-desktop-shortcut-title').textContent = L.desktopShortcutTitle;
       document.getElementById('sub-desktop-shortcut').textContent = L.desktopShortcutSub;
       document.getElementById('btn-install-desktop').textContent = L.btnInstallDesktop;
