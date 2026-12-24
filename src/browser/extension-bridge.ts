@@ -826,6 +826,9 @@ export class ExtensionBridgeClient {
     try {
       await candidate.start();
       this.localServer = candidate;
+      if (waitForExtensionMs <= 0) {
+        return this.localServer.getStatus();
+      }
       return this.waitForLocalConnection(waitForExtensionMs);
     } catch {
       // Another process bound the port concurrently; re-probe it
@@ -842,6 +845,9 @@ export class ExtensionBridgeClient {
   }
 
   private async waitForLocalConnection(waitMs: number): Promise<ExtensionBridgeStatus> {
+    if (waitMs <= 0 && this.localServer) {
+      return this.localServer.getStatus();
+    }
     const deadline = Date.now() + Math.max(200, waitMs);
     while (this.localServer) {
       const status = this.localServer.getStatus();

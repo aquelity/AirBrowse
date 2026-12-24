@@ -272,6 +272,23 @@ export class BrowserSessionManager {
     this.activePageId = null;
   }
 
+  async warmUpExtensionBridge(config: ResolvedConfig): Promise<void> {
+    const port = config.browser.extensionBridgePort;
+    if (!Number.isInteger(port) || port <= 0) return;
+    if (this.extensionClient && this.extensionClient.getPort() !== port) {
+      await this.extensionClient.close().catch(() => {});
+      this.extensionClient = null;
+    }
+    if (!this.extensionClient) {
+      this.extensionClient = new ExtensionBridgeClient({
+        port,
+        homeDir: config.homeDir,
+        metricsPath: config.metricsPath,
+      });
+    }
+    await this.extensionClient.ensureReady(0).catch(() => {});
+  }
+
   private async ensureExtensionBridge(
     config: ResolvedConfig,
     requireAllowControl = true
@@ -1335,6 +1352,10 @@ export class BrowserSessionManager {
       }
     } else if (this.context) {
       await this.context.close().catch(() => {});
+    }
+    if (this.extensionClient) {
+      await this.extensionClient.close().catch(() => {});
+      this.extensionClient = null;
     }
     this.resetState();
   }

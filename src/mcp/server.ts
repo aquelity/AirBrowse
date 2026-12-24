@@ -254,4 +254,7 @@ export async function startStdioMcpServer(): Promise<void> {
   process.stdin.on('close', cleanup);
 
   await server.connect(transport);
+  // Warm up local extension bridge (127.0.0.1:19384) immediately on MCP startup
+  // so Chrome Companion Extension connects even before the first browser tool call.
+  void sessions.warmUpExtensionBridge(loadConfig()).catch(() => {});
 }
