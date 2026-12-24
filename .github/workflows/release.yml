@@ -56,6 +56,9 @@ jobs:
                 parts.push("## 中文\n" + data.zh.map((s) => "- " + s).join("\n"));
               }
               body = parts.join("\n\n");
+              if (typeof data.title === "string" && data.title.trim()) {
+                fs.writeFileSync("dist/release-title.txt", data.title.trim(), "utf-8");
+              }
             }
             fs.writeFileSync("dist/release-body.md", body, "utf-8");
           '
@@ -65,18 +68,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
+          TAG_SUBJECT="$(git tag -l --format='%(contents:subject)' "$TAG" | head -n 1)"
+          if [ -n "$TAG_SUBJECT" ]; then
+            TITLE="$TAG_SUBJECT"
+          elif [ -s dist/release-title.txt ]; then
+            TITLE="$(cat dist/release-title.txt)"
+          else
+            TITLE="$TAG"
+          fi
           ZIP_FILE="$(ls dist/airbrowse-extension-v*.zip | head -n 1)"
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [ -s dist/release-body.md ]; then
-              gh release edit "$TAG" --title "$TAG" --notes-file dist/release-body.md
+              gh release edit "$TAG" --title "$TITLE" --notes-file dist/release-body.md
+            else
+              gh release edit "$TAG" --title "$TITLE"
             fi
             if [ -n "$ZIP_FILE" ]; then
               gh release upload "$TAG" "$ZIP_FILE" --clobber
             fi
           else
             if [ -s dist/release-body.md ]; then
-              gh release create "$TAG" "$ZIP_FILE" --title "$TAG" --notes-file dist/release-body.md
+              gh release create "$TAG" "$ZIP_FILE" --title "$TITLE" --notes-file dist/release-body.md
             else
-              gh release create "$TAG" "$ZIP_FILE" --title "$TAG" --generate-notes
+              gh release create "$TAG" "$ZIP_FILE" --title "$TITLE" --generate-notes
             fi
           fi
