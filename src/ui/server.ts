@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureBackgroundBridgeDaemon } from '../browser/bridge-daemon.js';
 import {
   ExtensionBridgeServer,
   getOrCreateBridgeToken,
@@ -342,20 +343,27 @@ export async function startUiServer(options: {
       shutdownTimer = undefined;
     }
   };
-  const closeBridgeSafe = () => {
+  const closeBridgeSafe = async (handoffToDaemon = false) => {
     const activeBridge = bridge;
     bridge = null;
     if (activeBridge) {
-      return activeBridge.close().catch(() => {});
+      await activeBridge.close().catch(() => {});
+      if (handoffToDaemon && options.openBrowser !== false) {
+        const cfg = loadConfig();
+        await ensureBackgroundBridgeDaemon({
+          homeDir: cfg.homeDir,
+          port: cfg.browser.extensionBridgePort,
+          waitForReadyMs: 0,
+        }).catch(() => {});
+      }
     }
-    return Promise.resolve();
   };
   const scheduleIdleExit = (delayMs: number) => {
     if (options.openBrowser === false) return;
     clearShutdownTimer();
     shutdownTimer = setTimeout(() => {
       if (activeStreams === 0) {
-        void closeBridgeSafe().finally(() => {
+        void closeBridgeSafe(true).finally(() => {
           server.close(() => process.exit(0));
         });
       }
@@ -826,7 +834,7 @@ export async function startUiServer(options: {
         if (req.method === 'POST' && pathname === '/api/shutdown') {
           sendJson(res, 200, { status: 'closing' });
           setTimeout(() => {
-            void closeBridgeSafe().finally(() => {
+            void closeBridgeSafe(true).finally(() => {
               server.close(() => process.exit(0));
             });
           }, 120);
@@ -863,6 +871,11 @@ export async function startUiServer(options: {
       homeDir: initConfig.homeDir,
       metricsPath: initConfig.metricsPath,
       consoleUrl: url,
+      onShutdown: () => {
+        if (bridge === candidateBridge) {
+          bridge = null;
+        }
+      },
     });
     await candidateBridge.start();
     bridge = candidateBridge;

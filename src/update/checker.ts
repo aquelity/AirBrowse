@@ -259,9 +259,9 @@ export async function runGlobalUpgrade(options?: {
       shell: isWin,
     });
     clearUpdateCache();
+    const cliBin = isWin ? 'airbrowse.cmd' : 'airbrowse';
     try {
       if (checkShortcut({ platform })) {
-        const cliBin = isWin ? 'airbrowse.cmd' : 'airbrowse';
         await runExec(cliBin, ['start', '--no-open'], {
           timeout: 15_000,
           maxBuffer: 512 * 1024,
@@ -271,6 +271,16 @@ export async function runGlobalUpgrade(options?: {
       }
     } catch {
       // Best-effort shortcut refresh; never fail an already-succeeded upgrade
+    }
+    try {
+      await runExec(cliBin, ['bridge-daemon', '--restart'], {
+        timeout: 10_000,
+        maxBuffer: 512 * 1024,
+        windowsHide: true,
+        shell: isWin,
+      });
+    } catch {
+      // Best-effort background bridge handoff; never fail an already-succeeded upgrade
     }
     const combined = [stdout, stderr].filter(Boolean).join('\n').trim();
     return {

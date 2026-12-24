@@ -8,6 +8,7 @@ import {
   type Page,
 } from 'playwright-core';
 import type { BrowserChannel, ResolvedConfig } from '../config/index.js';
+import { ensureBackgroundBridgeDaemon } from './bridge-daemon.js';
 import {
   ExtensionBridgeClient,
   type ExtensionBridgeStatus,
@@ -275,6 +276,14 @@ export class BrowserSessionManager {
   async warmUpExtensionBridge(config: ResolvedConfig): Promise<void> {
     const port = config.browser.extensionBridgePort;
     if (!Number.isInteger(port) || port <= 0) return;
+    const daemon = await ensureBackgroundBridgeDaemon({
+      homeDir: config.homeDir,
+      port,
+      waitForReadyMs: 1500,
+    }).catch(() => ({ started: false, alreadyRunning: false }));
+    if (daemon.started || daemon.alreadyRunning) {
+      return;
+    }
     if (this.extensionClient && this.extensionClient.getPort() !== port) {
       await this.extensionClient.close().catch(() => {});
       this.extensionClient = null;

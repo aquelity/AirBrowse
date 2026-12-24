@@ -30,6 +30,7 @@ export interface ExtensionBridgeStatus {
   running: boolean;
   port: number;
   connected: boolean;
+  connectedClients?: number;
   extensionVersion?: string;
   allowAiControl: boolean;
   managedTabs: ManagedExtensionTab[];
@@ -60,12 +61,32 @@ export interface ExtensionBridgeOptions {
   version?: string;
   consoleUrl?: string;
   token?: string;
+  onShutdown?: () => void;
 }
 
 interface PendingCommand {
   resolve: (value: unknown) => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+}
+
+interface ConnectedExtensionClient {
+  id: string;
+  socket: net.Socket;
+  wsBuffer: Buffer;
+  origin?: string;
+  extensionVersion?: string;
+  allowAiControl: boolean;
+  managedTabs: ManagedExtensionTab[];
+  knownTabIds: Set<number>;
+  protectedDomainCount: number;
+  lastHeartbeatAt?: string;
+  lastActivityAt: number;
+  pendingCommands: Map<string, PendingCommand>;
+}
+
+function isTabNotFoundError(message: string): boolean {
+  return /no tab with id|invalid tab|cannot find tab|tab.*not found|tab is not attached/i.test(message);
 }
 
 function constantTimeEquals(a: string, b: string): boolean {
@@ -216,20 +237,14 @@ export class ExtensionBridgeServer {
   private readonly version: string;
   private readonly metricsPath: string;
   private readonly token: string;
+  private readonly onShutdown?: () => void;
   private consoleUrl?: string;
 
   private server: http.Server | null = null;
-  private activeSocket: net.Socket | null = null;
-  private wsBuffer: Buffer = Buffer.alloc(0);
-
-  private extensionVersion?: string;
-  private allowAiControl = true;
-  private managedTabs: ManagedExtensionTab[] = [];
-  private protectedDomainCount = 0;
-  private lastHeartbeatAt?: string;
-
+  private clientCounter = 0;
+  private clients = new Map<string, ConnectedExtensionClient>();
+  private tabOwnerMap = new Map<number, string>();
   private commandCounter = 0;
-  private pendingCommands = new Map<string, PendingCommand>();
 
   constructor(options: ExtensionBridgeOptions = {}) {
     const config = loadConfig();
@@ -240,6 +255,7 @@ export class ExtensionBridgeServer {
     this.metricsPath = options.metricsPath ?? config.metricsPath;
     this.consoleUrl = options.consoleUrl;
     this.token = options.token ?? getOrCreateBridgeToken(homeDir);
+    this.onShutdown = options.onShutdown;
   }
 
   getToken(): string {
@@ -254,16 +270,56 @@ export class ExtensionBridgeServer {
     this.consoleUrl = url;
   }
 
+  private getActiveClientsSorted(): ConnectedExtensionClient[] {
+    const active: ConnectedExtensionClient[] = [];
+    for (const client of this.clients.values()) {
+      if (!client.socket.destroyed) {
+        active.push(client);
+      }
+    }
+    return active.sort((a, b) => {
+      const aHasManaged = a.managedTabs.length > 0 ? 1 : 0;
+      const bHasManaged = b.managedTabs.length > 0 ? 1 : 0;
+      if (aHasManaged !== bHasManaged) return bHasManaged - aHasManaged;
+      const aAllowed = a.allowAiControl ? 1 : 0;
+      const bAllowed = b.allowAiControl ? 1 : 0;
+      if (aAllowed !== bAllowed) return bAllowed - aAllowed;
+      return b.lastActivityAt - a.lastActivityAt;
+    });
+  }
+
   getStatus(): ExtensionBridgeStatus {
+    const active = this.getActiveClientsSorted();
+    const mergedTabsMap = new Map<number, ManagedExtensionTab>();
+    let extensionVersion: string | undefined;
+    let lastHeartbeatAt: string | undefined;
+    let protectedDomainCount = 0;
+
+    for (const client of active) {
+      if (!extensionVersion && client.extensionVersion) {
+        extensionVersion = client.extensionVersion;
+      }
+      if (client.lastHeartbeatAt && (!lastHeartbeatAt || client.lastHeartbeatAt > lastHeartbeatAt)) {
+        lastHeartbeatAt = client.lastHeartbeatAt;
+      }
+      protectedDomainCount += client.protectedDomainCount;
+      for (const tab of client.managedTabs) {
+        if (!mergedTabsMap.has(tab.tabId)) {
+          mergedTabsMap.set(tab.tabId, { ...tab });
+        }
+      }
+    }
+
     return {
       running: Boolean(this.server && this.boundPort > 0),
       port: this.getPort(),
-      connected: Boolean(this.activeSocket && !this.activeSocket.destroyed),
-      extensionVersion: this.extensionVersion,
-      allowAiControl: this.allowAiControl,
-      managedTabs: this.managedTabs.map((t) => ({ ...t })),
-      protectedDomainCount: this.protectedDomainCount,
-      lastHeartbeatAt: this.lastHeartbeatAt,
+      connected: active.length > 0,
+      connectedClients: active.length,
+      extensionVersion,
+      allowAiControl: active.length === 0 ? true : active.some((c) => c.allowAiControl),
+      managedTabs: Array.from(mergedTabsMap.values()),
+      protectedDomainCount,
+      lastHeartbeatAt,
       consoleUrl: this.consoleUrl,
     };
   }
@@ -361,19 +417,24 @@ export class ExtensionBridgeServer {
     socket.write(encodeWsFrame(0x1, buf));
   }
 
-  private clearActiveSocket(socket: net.Socket): void {
-    if (this.activeSocket !== socket) return;
-    this.activeSocket = null;
-    this.wsBuffer = Buffer.alloc(0);
-    this.managedTabs = [];
-    for (const [id, pending] of this.pendingCommands.entries()) {
+  private removeClient(client: ConnectedExtensionClient): void {
+    if (!this.clients.delete(client.id)) return;
+    client.wsBuffer = Buffer.alloc(0);
+    client.managedTabs = [];
+    client.knownTabIds.clear();
+    for (const [tabId, ownerId] of this.tabOwnerMap.entries()) {
+      if (ownerId === client.id) {
+        this.tabOwnerMap.delete(tabId);
+      }
+    }
+    for (const [id, pending] of client.pendingCommands.entries()) {
       clearTimeout(pending.timer);
       pending.reject(new Error('Companion extension disconnected'));
-      this.pendingCommands.delete(id);
+      client.pendingCommands.delete(id);
     }
   }
 
-  private handleWsMessage(socket: net.Socket, rawText: string): void {
+  private handleWsMessage(client: ConnectedExtensionClient, rawText: string): void {
     let msg: Record<string, unknown>;
     try {
       msg = JSON.parse(rawText) as Record<string, unknown>;
@@ -382,17 +443,18 @@ export class ExtensionBridgeServer {
     }
 
     const type = typeof msg.type === 'string' ? msg.type : '';
-    const nowIso = new Date().toISOString();
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
 
     if (type === 'hello' || type === 'state_update') {
       if (typeof msg.extensionVersion === 'string' && msg.extensionVersion.trim()) {
-        this.extensionVersion = msg.extensionVersion.trim();
+        client.extensionVersion = msg.extensionVersion.trim();
       }
       if (typeof msg.allowAiControl === 'boolean') {
-        this.allowAiControl = msg.allowAiControl;
+        client.allowAiControl = msg.allowAiControl;
       }
       if (Array.isArray(msg.managedTabs)) {
-        this.managedTabs = msg.managedTabs
+        client.managedTabs = msg.managedTabs
           .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
           .map((item) => ({
             tabId: Number(item.tabId),
@@ -401,13 +463,18 @@ export class ExtensionBridgeServer {
             attachedAt: typeof item.attachedAt === 'string' ? item.attachedAt : undefined,
           }))
           .filter((item) => Number.isInteger(item.tabId));
+        for (const tab of client.managedTabs) {
+          client.knownTabIds.add(tab.tabId);
+          this.tabOwnerMap.set(tab.tabId, client.id);
+        }
       }
       if (typeof msg.protectedDomainCount === 'number' && Number.isFinite(msg.protectedDomainCount)) {
-        this.protectedDomainCount = Math.max(0, Math.floor(msg.protectedDomainCount));
+        client.protectedDomainCount = Math.max(0, Math.floor(msg.protectedDomainCount));
       }
-      this.lastHeartbeatAt = nowIso;
+      client.lastHeartbeatAt = nowIso;
+      client.lastActivityAt = now;
       if (type === 'hello') {
-        this.sendWsJson(socket, {
+        this.sendWsJson(client.socket, {
           type: 'welcome',
           version: this.version,
           port: this.boundPort,
@@ -419,10 +486,10 @@ export class ExtensionBridgeServer {
     }
 
     if (type === 'heartbeat') {
-      this.lastHeartbeatAt = nowIso;
-      this.sendWsJson(socket, {
+      client.lastHeartbeatAt = nowIso;
+      this.sendWsJson(client.socket, {
         type: 'heartbeat_ack',
-        ts: Date.now(),
+        ts: now,
         consoleUrl: this.consoleUrl,
       });
       return;
@@ -430,9 +497,9 @@ export class ExtensionBridgeServer {
 
     if (type === 'response') {
       const id = typeof msg.id === 'string' ? msg.id : '';
-      const pending = this.pendingCommands.get(id);
+      const pending = client.pendingCommands.get(id);
       if (!pending) return;
-      this.pendingCommands.delete(id);
+      client.pendingCommands.delete(id);
       clearTimeout(pending.timer);
       if (msg.ok) {
         pending.resolve(msg.result);
@@ -441,6 +508,72 @@ export class ExtensionBridgeServer {
         pending.reject(new Error(errMsg));
       }
     }
+  }
+
+  /**
+   * Attach a WebSocket-upgraded client socket to the multi-browser client pool.
+   * Multiple browsers (e.g. Chrome + Edge) can stay connected concurrently.
+   */
+  attachClientSocket(socket: net.Socket, options?: { origin?: string; head?: Buffer }): string {
+    this.clientCounter += 1;
+    const now = Date.now();
+    const client: ConnectedExtensionClient = {
+      id: `client_${this.clientCounter}`,
+      socket,
+      wsBuffer: options?.head && options.head.length > 0 ? Buffer.from(options.head) : Buffer.alloc(0),
+      origin: options?.origin,
+      allowAiControl: true,
+      managedTabs: [],
+      knownTabIds: new Set<number>(),
+      protectedDomainCount: 0,
+      lastHeartbeatAt: new Date(now).toISOString(),
+      lastActivityAt: now,
+      pendingCommands: new Map<string, PendingCommand>(),
+    };
+    this.clients.set(client.id, client);
+
+    const processBuffer = () => {
+      if (!this.clients.has(client.id)) return;
+      const { frames, remaining } = parseWsFrames(client.wsBuffer);
+      client.wsBuffer = remaining;
+      for (const frame of frames) {
+        if (frame.opcode === 0x1) {
+          this.handleWsMessage(client, frame.payload.toString('utf-8'));
+        } else if (frame.opcode === 0x9) {
+          // Ping -> Pong
+          socket.write(encodeWsFrame(0xa, frame.payload));
+        } else if (frame.opcode === 0x8) {
+          // Close
+          try {
+            socket.write(encodeWsFrame(0x8, Buffer.alloc(0)));
+          } catch {
+            // Ignore write errors on close
+          }
+          socket.end();
+          this.removeClient(client);
+          return;
+        }
+      }
+    };
+
+    if (client.wsBuffer.length > 0) {
+      processBuffer();
+    }
+
+    socket.on('data', (chunk: Buffer) => {
+      if (!this.clients.has(client.id)) return;
+      client.wsBuffer = Buffer.concat([client.wsBuffer, chunk]);
+      processBuffer();
+    });
+
+    socket.on('end', () => {
+      socket.destroy();
+      this.removeClient(client);
+    });
+    socket.on('close', () => this.removeClient(client));
+    socket.on('error', () => this.removeClient(client));
+
+    return client.id;
   }
 
   private handleUpgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer): void {
@@ -481,60 +614,67 @@ export class ExtensionBridgeServer {
       ].join('\r\n')
     );
 
-    if (this.activeSocket && this.activeSocket !== socket) {
-      try {
-        this.activeSocket.write(encodeWsFrame(0x8, Buffer.alloc(0)));
-        this.activeSocket.destroy();
-      } catch {
-        // Ignore stale socket close errors
-      }
-      this.clearActiveSocket(this.activeSocket);
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : undefined;
+    this.attachClientSocket(socket, { origin, head });
+  }
+
+  private sendCommandToClient<T = unknown>(
+    client: ConnectedExtensionClient,
+    method: string,
+    params?: Record<string, unknown>,
+    timeoutMs = 10_000
+  ): Promise<T> {
+    if (client.socket.destroyed || !this.clients.has(client.id)) {
+      return Promise.reject(new Error('Companion extension is not connected'));
     }
+    this.commandCounter += 1;
+    const id = `cmd_${this.commandCounter}`;
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        client.pendingCommands.delete(id);
+        reject(new Error(`Extension command "${method}" timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+      client.pendingCommands.set(id, {
+        resolve: resolve as (val: unknown) => void,
+        reject,
+        timer,
+      });
+      this.sendWsJson(client.socket, {
+        type: 'request',
+        id,
+        method,
+        params: params ?? {},
+      });
+    });
+  }
 
-    this.activeSocket = socket;
-    this.wsBuffer = head && head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
-    this.lastHeartbeatAt = new Date().toISOString();
-
-    const processBuffer = () => {
-      if (this.activeSocket !== socket) return;
-      const { frames, remaining } = parseWsFrames(this.wsBuffer);
-      this.wsBuffer = remaining;
-      for (const frame of frames) {
-        if (frame.opcode === 0x1) {
-          this.handleWsMessage(socket, frame.payload.toString('utf-8'));
-        } else if (frame.opcode === 0x9) {
-          // Ping -> Pong
-          socket.write(encodeWsFrame(0xa, frame.payload));
-        } else if (frame.opcode === 0x8) {
-          // Close
-          try {
-            socket.write(encodeWsFrame(0x8, Buffer.alloc(0)));
-          } catch {
-            // Ignore write errors on close
-          }
-          socket.end();
-          this.clearActiveSocket(socket);
-          return;
-        }
+  private getTabRoutingCandidates(targetTabId: number): ConnectedExtensionClient[] {
+    const active = this.getActiveClientsSorted();
+    const ordered: ConnectedExtensionClient[] = [];
+    const seen = new Set<string>();
+    const add = (c: ConnectedExtensionClient | undefined) => {
+      if (c && !c.socket.destroyed && !seen.has(c.id)) {
+        seen.add(c.id);
+        ordered.push(c);
       }
     };
 
-    if (this.wsBuffer.length > 0) {
-      processBuffer();
+    // 1. Highest priority: browser whose managedTabs currently contains targetTabId
+    for (const c of active) {
+      if (c.managedTabs.some((t) => t.tabId === targetTabId)) add(c);
     }
-
-    socket.on('data', (chunk: Buffer) => {
-      if (this.activeSocket !== socket) return;
-      this.wsBuffer = Buffer.concat([this.wsBuffer, chunk]);
-      processBuffer();
-    });
-
-    socket.on('end', () => {
-      socket.destroy();
-      this.clearActiveSocket(socket);
-    });
-    socket.on('close', () => this.clearActiveSocket(socket));
-    socket.on('error', () => this.clearActiveSocket(socket));
+    // 2. Last known owner of targetTabId
+    const mappedOwnerId = this.tabOwnerMap.get(targetTabId);
+    if (mappedOwnerId) add(this.clients.get(mappedOwnerId));
+    // 3. Any browser that reported targetTabId in previous listTabs/openTab
+    for (const c of active) {
+      if (c.knownTabIds.has(targetTabId)) add(c);
+    }
+    // 4. Fallback: all remaining connected browsers
+    for (const c of active) {
+      add(c);
+    }
+    return ordered;
   }
 
   async sendCommand<T = unknown>(
@@ -542,28 +682,147 @@ export class ExtensionBridgeServer {
     params?: Record<string, unknown>,
     timeoutMs = 10_000
   ): Promise<T> {
-    if (!this.activeSocket || this.activeSocket.destroyed) {
+    const active = this.getActiveClientsSorted();
+    if (active.length === 0) {
       throw new Error('Companion extension is not connected');
     }
-    this.commandCounter += 1;
-    const id = `cmd_${this.commandCounter}`;
-    return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.pendingCommands.delete(id);
-        reject(new Error(`Extension command "${method}" timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      this.pendingCommands.set(id, {
-        resolve: resolve as (val: unknown) => void,
-        reject,
-        timer,
-      });
-      this.sendWsJson(this.activeSocket!, {
-        type: 'request',
-        id,
-        method,
-        params: params ?? {},
-      });
-    });
+
+    // Fan out listTabs across all connected browsers (e.g. Chrome + Edge) and merge results
+    if (method === 'listTabs') {
+      const settled = await Promise.allSettled(
+        active.map(async (client) => ({
+          client,
+          data: await this.sendCommandToClient<{
+            allowAiControl?: boolean;
+            managedTabs?: ManagedExtensionTab[];
+            availableTabs?: Array<{
+              tabId: number;
+              title: string;
+              url: string;
+              active?: boolean;
+              attached?: boolean;
+            }>;
+            protectedDomainCount?: number;
+          }>(client, method, params, timeoutMs),
+        }))
+      );
+
+      const managedByTabId = new Map<number, ManagedExtensionTab>();
+      const availableByTabId = new Map<
+        number,
+        { tabId: number; title: string; url: string; active?: boolean; attached?: boolean }
+      >();
+      let anyAllowControl = false;
+      let protectedDomainCount = 0;
+      let successCount = 0;
+      let firstError: unknown;
+
+      for (const item of settled) {
+        if (item.status !== 'fulfilled') {
+          if (!firstError) firstError = item.reason;
+          continue;
+        }
+        successCount += 1;
+        const { client, data } = item.value;
+        if (data?.allowAiControl !== false) anyAllowControl = true;
+        if (typeof data?.protectedDomainCount === 'number') {
+          protectedDomainCount += data.protectedDomainCount;
+        }
+        const mTabs = Array.isArray(data?.managedTabs) ? data.managedTabs : [];
+        for (const tab of mTabs) {
+          if (!Number.isInteger(tab.tabId)) continue;
+          client.knownTabIds.add(tab.tabId);
+          this.tabOwnerMap.set(tab.tabId, client.id);
+          if (!managedByTabId.has(tab.tabId)) {
+            managedByTabId.set(tab.tabId, tab);
+          }
+        }
+        const aTabs = Array.isArray(data?.availableTabs) ? data.availableTabs : [];
+        for (const tab of aTabs) {
+          if (!Number.isInteger(tab.tabId)) continue;
+          client.knownTabIds.add(tab.tabId);
+          const existingOwnerId = this.tabOwnerMap.get(tab.tabId);
+          const existingOwner = existingOwnerId ? this.clients.get(existingOwnerId) : undefined;
+          const ownedAsManaged = Boolean(
+            existingOwner && existingOwner.managedTabs.some((t) => t.tabId === tab.tabId)
+          );
+          if (tab.attached || !ownedAsManaged) {
+            this.tabOwnerMap.set(tab.tabId, client.id);
+          }
+          const prev = availableByTabId.get(tab.tabId);
+          if (!prev || (tab.attached && !prev.attached)) {
+            availableByTabId.set(tab.tabId, tab);
+          }
+        }
+      }
+
+      if (successCount === 0) {
+        throw firstError instanceof Error ? firstError : new Error('Failed to list tabs from companion extensions');
+      }
+
+      return {
+        allowAiControl: anyAllowControl,
+        managedTabs: Array.from(managedByTabId.values()),
+        availableTabs: Array.from(availableByTabId.values()),
+        protectedDomainCount,
+      } as T;
+    }
+
+    if (method === 'setAllowAiControl') {
+      const results = await Promise.allSettled(
+        active.map((client) => this.sendCommandToClient<T>(client, method, params, timeoutMs))
+      );
+      const ok = results.find((r) => r.status === 'fulfilled');
+      if (ok && ok.status === 'fulfilled') return ok.value;
+      const firstErr = results.find((r) => r.status === 'rejected');
+      throw firstErr && firstErr.status === 'rejected'
+        ? firstErr.reason
+        : new Error('Failed to update AI control setting');
+    }
+
+    // Tab-targeted commands: route to owning browser with automatic fallback across connected browsers
+    const rawTabId = params && typeof params.tabId === 'number' ? params.tabId : Number(params?.tabId);
+    if (Number.isInteger(rawTabId) && rawTabId > 0) {
+      const candidates = this.getTabRoutingCandidates(rawTabId);
+      let lastErr: unknown;
+      for (let i = 0; i < candidates.length; i += 1) {
+        const candidate = candidates[i];
+        try {
+          const res = await this.sendCommandToClient<T>(candidate, method, params, timeoutMs);
+          if (method === 'closeTab') {
+            candidate.knownTabIds.delete(rawTabId);
+            if (this.tabOwnerMap.get(rawTabId) === candidate.id) {
+              this.tabOwnerMap.delete(rawTabId);
+            }
+          } else {
+            candidate.knownTabIds.add(rawTabId);
+            this.tabOwnerMap.set(rawTabId, candidate.id);
+          }
+          return res;
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : String(err);
+          const hasMore = i < candidates.length - 1;
+          if (hasMore && isTabNotFoundError(msg)) {
+            continue;
+          }
+          throw err;
+        }
+      }
+      throw lastErr instanceof Error ? lastErr : new Error(`No browser owns tab ${rawTabId}`);
+    }
+
+    // Non-tab commands (e.g. openTab): route to the best active browser
+    const primary = active[0];
+    const result = await this.sendCommandToClient<T>(primary, method, params, timeoutMs);
+    if (method === 'openTab' && result && typeof result === 'object') {
+      const openedTabId = Number((result as Record<string, unknown>).tabId);
+      if (Number.isInteger(openedTabId) && openedTabId > 0) {
+        primary.knownTabIds.add(openedTabId);
+        this.tabOwnerMap.set(openedTabId, primary.id);
+      }
+    }
+    return result;
   }
 
   async start(): Promise<{ host: string; port: number; token: string }> {
@@ -600,6 +859,7 @@ export class ExtensionBridgeServer {
       }
 
       if ((req.method === 'GET' || req.method === 'POST') && pathname === '/health') {
+        const status = this.getStatus();
         this.sendJson(
           res,
           200,
@@ -608,11 +868,12 @@ export class ExtensionBridgeServer {
             service: 'airbrowse-bridge',
             version: this.version,
             port: this.boundPort,
-            connected: Boolean(this.activeSocket && !this.activeSocket.destroyed),
-            extensionVersion: this.extensionVersion,
-            allowAiControl: this.allowAiControl,
-            managedTabCount: this.managedTabs.length,
-            protectedDomainCount: this.protectedDomainCount,
+            connected: status.connected,
+            connectedClients: status.connectedClients,
+            extensionVersion: status.extensionVersion,
+            allowAiControl: status.allowAiControl,
+            managedTabCount: status.managedTabs.length,
+            protectedDomainCount: status.protectedDomainCount,
             consoleUrl: this.consoleUrl,
           },
           auth.corsOrigin
@@ -637,6 +898,24 @@ export class ExtensionBridgeServer {
           { ok: Boolean(this.consoleUrl), consoleUrl: this.consoleUrl },
           auth.corsOrigin
         );
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/shutdown') {
+        const origin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+        const providedToken = this.extractRequestToken(req, parsedUrl);
+        if (origin || !providedToken || !constantTimeEquals(providedToken, this.token)) {
+          this.sendJson(res, 403, { ok: false, error: 'Forbidden: local bridge token required' });
+          return;
+        }
+        this.sendJson(res, 200, { ok: true, shuttingDown: true });
+        setTimeout(() => {
+          void this.close()
+            .catch(() => {})
+            .finally(() => {
+              this.onShutdown?.();
+            });
+        }, 30);
         return;
       }
 
@@ -720,15 +999,14 @@ export class ExtensionBridgeServer {
   }
 
   async close(): Promise<void> {
-    if (this.activeSocket) {
-      const sock = this.activeSocket;
+    for (const client of Array.from(this.clients.values())) {
       try {
-        sock.write(encodeWsFrame(0x8, Buffer.alloc(0)));
-        sock.destroy();
+        client.socket.write(encodeWsFrame(0x8, Buffer.alloc(0)));
+        client.socket.destroy();
       } catch {
         // Ignore close errors
       }
-      this.clearActiveSocket(sock);
+      this.removeClient(client);
     }
     const srv = this.server;
     this.server = null;
@@ -736,6 +1014,26 @@ export class ExtensionBridgeServer {
     if (srv) {
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }
+  }
+}
+
+export async function requestBridgeShutdown(
+  port: number,
+  token: string,
+  timeoutMs = 1500
+): Promise<boolean> {
+  try {
+    const res = await fetch(`http://${DEFAULT_EXTENSION_BRIDGE_HOST}:${port}/shutdown`, {
+      method: 'POST',
+      headers: {
+        'X-AirBrowse-Bridge-Token': token,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }
 

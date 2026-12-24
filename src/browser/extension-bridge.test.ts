@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
@@ -549,5 +550,159 @@ describe('AB-04 ExtensionBridgeServer & Companion Extension security', () => {
     expect(bgSrc).toContain("action === 'addBlockedDomain'");
     expect(bgSrc).toContain("action === 'toggleCurrentDomainProtection'");
     expect(bgSrc).toContain('protectedDomainCount: settings.blockedDomains.length');
+  });
+
+  it('keeps Chrome and Edge connected concurrently, merges listTabs, and routes tab commands to the owning browser', async () => {
+    const home = createTempHome();
+    const bridge = new ExtensionBridgeServer({
+      port: 0,
+      homeDir: home,
+      metricsPath: path.join(home, 'metrics', 'events.jsonl'),
+      version: '1.3.1',
+    });
+    activeBridges.push(bridge);
+
+    const createMockBrowserSocket = (
+      name: string,
+      tabs: Array<{ tabId: number; title: string; url: string; attached?: boolean }>
+    ) => {
+      const ee = new EventEmitter();
+      let destroyed = false;
+      const receivedCommands: Array<{ method: string; params: Record<string, unknown> }> = [];
+
+      const fakeSocket = Object.assign(ee, {
+        get destroyed() {
+          return destroyed;
+        },
+        write(chunk: Buffer) {
+          if (destroyed) return false;
+          const { frames } = parseWsFrames(chunk);
+          for (const frame of frames) {
+            if (frame.opcode !== 0x1) continue;
+            const msg = JSON.parse(frame.payload.toString('utf-8')) as Record<string, unknown>;
+            if (msg.type === 'request') {
+              const id = String(msg.id);
+              const method = String(msg.method);
+              const params = (msg.params ?? {}) as Record<string, unknown>;
+              receivedCommands.push({ method, params });
+              let ok = true;
+              let result: unknown = {};
+              let error = '';
+              if (method === 'listTabs') {
+                result = {
+                  allowAiControl: true,
+                  managedTabs: tabs.filter((t) => t.attached),
+                  availableTabs: tabs.map((t) => ({ ...t, active: false, attached: Boolean(t.attached) })),
+                  protectedDomainCount: 0,
+                };
+              } else if (method === 'attachTab') {
+                const found = tabs.find((t) => t.tabId === Number(params.tabId));
+                if (!found) {
+                  ok = false;
+                  error = `No tab with id: ${params.tabId}`;
+                } else {
+                  found.attached = true;
+                  result = { tabId: found.tabId, title: found.title, url: found.url, browser: name };
+                }
+              } else if (method === 'cdpCommand') {
+                const found = tabs.find((t) => t.tabId === Number(params.tabId));
+                if (!found) {
+                  ok = false;
+                  error = `No tab with id: ${params.tabId}`;
+                } else {
+                  result = { browser: name, tabId: found.tabId };
+                }
+              }
+              queueMicrotask(() => {
+                if (destroyed) return;
+                ee.emit(
+                  'data',
+                  encodeMaskedClientFrame(
+                    0x1,
+                    Buffer.from(JSON.stringify({ type: 'response', id, ok, result, error }), 'utf-8')
+                  )
+                );
+              });
+            }
+          }
+          return true;
+        },
+        end() {
+          destroyed = true;
+          ee.emit('close');
+        },
+        destroy() {
+          destroyed = true;
+          ee.emit('close');
+        },
+      }) as unknown as net.Socket;
+
+      const sendFromBrowser = (payload: Record<string, unknown>) => {
+        ee.emit('data', encodeMaskedClientFrame(0x1, Buffer.from(JSON.stringify(payload), 'utf-8')));
+      };
+
+      return { socket: fakeSocket, sendFromBrowser, receivedCommands };
+    };
+
+    const edge = createMockBrowserSocket('edge', [
+      { tabId: 101, title: 'Edge Tab 1', url: 'https://edge.example/1' },
+      { tabId: 102, title: 'Edge Tab 2', url: 'https://edge.example/2' },
+    ]);
+    const chrome = createMockBrowserSocket('chrome', [
+      { tabId: 201, title: 'Chrome Target Tab', url: 'https://chrome.example/target', attached: true },
+      { tabId: 305, title: 'Chrome Unlisted Tab', url: 'https://chrome.example/305' },
+    ]);
+
+    // Connect both browsers concurrently — neither should kick out the other
+    bridge.attachClientSocket(edge.socket, { origin: 'chrome-extension://sharedextensionid' });
+    bridge.attachClientSocket(chrome.socket, { origin: 'chrome-extension://sharedextensionid' });
+
+    edge.sendFromBrowser({
+      type: 'hello',
+      extensionVersion: '1.3.0',
+      allowAiControl: true,
+      managedTabs: [],
+    });
+    chrome.sendFromBrowser({
+      type: 'hello',
+      extensionVersion: '1.3.0',
+      allowAiControl: true,
+      managedTabs: [{ tabId: 201, title: 'Chrome Target Tab', url: 'https://chrome.example/target' }],
+    });
+
+    const status = bridge.getStatus();
+    expect(status.connected).toBe(true);
+    expect(status.connectedClients).toBe(2);
+    expect(status.managedTabs.map((t) => t.tabId)).toEqual([201]);
+
+    // Even BEFORE listTabs runs, attaching an unknown tabId falls back across browsers to find the owner
+    const fallbackAttached = await bridge.sendCommand<{ browser: string; tabId: number }>('attachTab', {
+      tabId: 102,
+    });
+    expect(fallbackAttached).toMatchObject({ browser: 'edge', tabId: 102 });
+
+    // listTabs merges tabs from BOTH Edge and Chrome
+    const listed = await bridge.sendCommand<{
+      availableTabs: Array<{ tabId: number; title: string }>;
+      managedTabs: Array<{ tabId: number }>;
+    }>('listTabs');
+    expect(listed.availableTabs.map((t) => t.tabId).sort((a, b) => a - b)).toEqual([101, 102, 201, 305]);
+    expect(listed.managedTabs.map((t) => t.tabId).sort((a, b) => a - b)).toEqual([102, 201]);
+
+    // Tab 201 routes directly to Chrome
+    const attachedChrome = await bridge.sendCommand<{ browser: string; tabId: number }>('attachTab', {
+      tabId: 201,
+    });
+    expect(attachedChrome).toMatchObject({ browser: 'chrome', tabId: 201 });
+
+    // Disconnecting Edge leaves Chrome connected and functional
+    edge.socket.destroy();
+    expect(bridge.getStatus().connected).toBe(true);
+    expect(bridge.getStatus().connectedClients).toBe(1);
+    const cdpAfterEdgeClosed = await bridge.sendCommand<{ browser: string; tabId: number }>('cdpCommand', {
+      tabId: 201,
+      method: 'Runtime.evaluate',
+    });
+    expect(cdpAfterEdgeClosed).toEqual({ browser: 'chrome', tabId: 201 });
   });
 });

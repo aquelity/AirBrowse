@@ -48,6 +48,11 @@ describe('version update checker', () => {
       args: ['add', '-g', '@aquelity/airbrowse@latest'],
       shell: true,
     });
+    expect(calls[1]).toEqual({
+      file: 'airbrowse.cmd',
+      args: ['bridge-daemon', '--restart'],
+      shell: true,
+    });
 
     const winNpm = await runGlobalUpgrade({
       platform: 'win32',
@@ -56,9 +61,14 @@ describe('version update checker', () => {
       hasDesktopShortcut: () => false,
     });
     expect(winNpm.ok).toBe(true);
-    expect(calls[1]).toEqual({
+    expect(calls[2]).toEqual({
       file: 'npm.cmd',
       args: ['install', '-g', '@aquelity/airbrowse@latest'],
+      shell: true,
+    });
+    expect(calls[3]).toEqual({
+      file: 'airbrowse.cmd',
+      args: ['bridge-daemon', '--restart'],
       shell: true,
     });
 
@@ -69,20 +79,25 @@ describe('version update checker', () => {
       hasDesktopShortcut: () => false,
     });
     expect(macNpm.ok).toBe(true);
-    expect(calls[2]).toEqual({
+    expect(calls[4]).toEqual({
       file: 'npm',
       args: ['install', '-g', '@aquelity/airbrowse@latest'],
       shell: false,
     });
-    expect(calls).toHaveLength(3);
+    expect(calls[5]).toEqual({
+      file: 'airbrowse',
+      args: ['bridge-daemon', '--restart'],
+      shell: false,
+    });
+    expect(calls).toHaveLength(6);
   });
 
-  it('silently refreshes an existing desktop shortcut after upgrade without failing on refresh error', async () => {
+  it('silently refreshes shortcut and restarts bridge daemon after upgrade without failing on helper errors', async () => {
     const calls: Array<{ file: string; args: readonly string[]; shell?: boolean }> = [];
     const mockExec: ExecFileLike = async (file, args, options) => {
       calls.push({ file, args, shell: options.shell });
       if (file === 'airbrowse.cmd') {
-        throw new Error('shortcut refresh failed');
+        throw new Error('helper command failed');
       }
       return { stdout: 'ok', stderr: '' };
     };
@@ -98,6 +113,7 @@ describe('version update checker', () => {
     expect(calls).toEqual([
       { file: 'pnpm.cmd', args: ['add', '-g', '@aquelity/airbrowse@latest'], shell: true },
       { file: 'airbrowse.cmd', args: ['start', '--no-open'], shell: true },
+      { file: 'airbrowse.cmd', args: ['bridge-daemon', '--restart'], shell: true },
     ]);
   });
 

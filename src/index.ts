@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { runBridgeDaemonProcess } from './browser/bridge-daemon.js';
 import { detectLocalBrowser } from './browser/manager.js';
 import { runInitWizard } from './cli/init-wizard.js';
 import {
@@ -318,6 +319,15 @@ async function main(): Promise<void> {
 
   if (cmd === 'start' || cmd === 'desktop') {
     await runDesktop(args.slice(1));
+    return;
+  }
+
+  if (cmd === 'bridge-daemon') {
+    const subArgs = args.slice(1);
+    await runBridgeDaemonProcess({
+      restart: subArgs.includes('--restart'),
+      ensureOnly: subArgs.includes('--ensure'),
+    });
     return;
   }
 
