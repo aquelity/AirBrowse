@@ -712,6 +712,8 @@ export class ExtensionBridgeServer {
         number,
         { tabId: number; title: string; url: string; active?: boolean; attached?: boolean }
       >();
+      let sawManagedTabs = false;
+      let sawAvailableTabs = false;
       let anyAllowControl = false;
       let protectedDomainCount = 0;
       let successCount = 0;
@@ -728,30 +730,36 @@ export class ExtensionBridgeServer {
         if (typeof data?.protectedDomainCount === 'number') {
           protectedDomainCount += data.protectedDomainCount;
         }
-        const mTabs = Array.isArray(data?.managedTabs) ? data.managedTabs : [];
-        for (const tab of mTabs) {
-          if (!Number.isInteger(tab.tabId)) continue;
-          client.knownTabIds.add(tab.tabId);
-          this.tabOwnerMap.set(tab.tabId, client.id);
-          if (!managedByTabId.has(tab.tabId)) {
-            managedByTabId.set(tab.tabId, tab);
+        const mTabs = Array.isArray(data?.managedTabs) ? data.managedTabs : null;
+        if (mTabs) {
+          sawManagedTabs = true;
+          for (const tab of mTabs) {
+            if (!Number.isInteger(tab.tabId)) continue;
+            client.knownTabIds.add(tab.tabId);
+            this.tabOwnerMap.set(tab.tabId, client.id);
+            if (!managedByTabId.has(tab.tabId)) {
+              managedByTabId.set(tab.tabId, tab);
+            }
           }
         }
-        const aTabs = Array.isArray(data?.availableTabs) ? data.availableTabs : [];
-        for (const tab of aTabs) {
-          if (!Number.isInteger(tab.tabId)) continue;
-          client.knownTabIds.add(tab.tabId);
-          const existingOwnerId = this.tabOwnerMap.get(tab.tabId);
-          const existingOwner = existingOwnerId ? this.clients.get(existingOwnerId) : undefined;
-          const ownedAsManaged = Boolean(
-            existingOwner && existingOwner.managedTabs.some((t) => t.tabId === tab.tabId)
-          );
-          if (tab.attached || !ownedAsManaged) {
-            this.tabOwnerMap.set(tab.tabId, client.id);
-          }
-          const prev = availableByTabId.get(tab.tabId);
-          if (!prev || (tab.attached && !prev.attached)) {
-            availableByTabId.set(tab.tabId, tab);
+        const aTabs = Array.isArray(data?.availableTabs) ? data.availableTabs : null;
+        if (aTabs) {
+          sawAvailableTabs = true;
+          for (const tab of aTabs) {
+            if (!Number.isInteger(tab.tabId)) continue;
+            client.knownTabIds.add(tab.tabId);
+            const existingOwnerId = this.tabOwnerMap.get(tab.tabId);
+            const existingOwner = existingOwnerId ? this.clients.get(existingOwnerId) : undefined;
+            const ownedAsManaged = Boolean(
+              existingOwner && existingOwner.managedTabs.some((t) => t.tabId === tab.tabId)
+            );
+            if (tab.attached || !ownedAsManaged) {
+              this.tabOwnerMap.set(tab.tabId, client.id);
+            }
+            const prev = availableByTabId.get(tab.tabId);
+            if (!prev || (tab.attached && !prev.attached)) {
+              availableByTabId.set(tab.tabId, tab);
+            }
           }
         }
       }
@@ -762,8 +770,8 @@ export class ExtensionBridgeServer {
 
       return {
         allowAiControl: anyAllowControl,
-        managedTabs: Array.from(managedByTabId.values()),
-        availableTabs: Array.from(availableByTabId.values()),
+        ...(sawManagedTabs ? { managedTabs: Array.from(managedByTabId.values()) } : {}),
+        ...(sawAvailableTabs ? { availableTabs: Array.from(availableByTabId.values()) } : {}),
         protectedDomainCount,
       } as T;
     }

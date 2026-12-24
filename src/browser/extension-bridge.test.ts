@@ -705,4 +705,61 @@ describe('AB-04 ExtensionBridgeServer & Companion Extension security', () => {
     });
     expect(cdpAfterEdgeClosed).toEqual({ browser: 'chrome', tabId: 201 });
   });
+
+  it('omits availableTabs and managedTabs when extension listTabs response does not include arrays', async () => {
+    const home = createTempHome();
+    const bridge = new ExtensionBridgeServer({
+      port: 0,
+      homeDir: home,
+      metricsPath: path.join(home, 'metrics', 'events.jsonl'),
+      version: '1.3.1',
+    });
+    activeBridges.push(bridge);
+
+    const ee = new EventEmitter();
+    let destroyed = false;
+    const legacySocket = Object.assign(ee, {
+      get destroyed() {
+        return destroyed;
+      },
+      write(chunk: Buffer) {
+        if (destroyed) return false;
+        const { frames } = parseWsFrames(chunk);
+        for (const frame of frames) {
+          if (frame.opcode !== 0x1) continue;
+          const msg = JSON.parse(frame.payload.toString('utf-8')) as Record<string, unknown>;
+          if (msg.type === 'request' && msg.method === 'listTabs') {
+            const id = String(msg.id);
+            queueMicrotask(() => {
+              if (destroyed) return;
+              ee.emit(
+                'data',
+                encodeMaskedClientFrame(
+                  0x1,
+                  Buffer.from(JSON.stringify({ type: 'response', id, ok: true, result: {} }), 'utf-8')
+                )
+              );
+            });
+          }
+        }
+        return true;
+      },
+      end() {
+        destroyed = true;
+        ee.emit('close');
+      },
+      destroy() {
+        destroyed = true;
+        ee.emit('close');
+      },
+    }) as unknown as net.Socket;
+
+    bridge.attachClientSocket(legacySocket, { origin: 'chrome-extension://legacyclient' });
+    const listed = await bridge.sendCommand<{
+      availableTabs?: unknown[];
+      managedTabs?: unknown[];
+    }>('listTabs');
+    expect(listed.availableTabs).toBeUndefined();
+    expect(listed.managedTabs).toBeUndefined();
+  });
 });
