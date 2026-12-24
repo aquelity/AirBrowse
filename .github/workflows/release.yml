@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to publish (e.g. v1.3.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  github-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Extract release notes & pack Companion Extension
+        run: |
+          node scripts/extract-release-notes.mjs
+          node scripts/pack-extension.mjs
+          node -e '
+            const fs = require("node:fs");
+            const notesPath = "dist/release-notes.json";
+            let body = "";
+            if (fs.existsSync(notesPath)) {
+              const data = JSON.parse(fs.readFileSync(notesPath, "utf-8"));
+              const parts = [];
+              if (Array.isArray(data.en) && data.en.length > 0) {
+                parts.push("## English\n" + data.en.map((s) => "- " + s).join("\n"));
+              }
+              if (Array.isArray(data.zh) && data.zh.length > 0) {
+                parts.push("## 中文\n" + data.zh.map((s) => "- " + s).join("\n"));
+              }
+              body = parts.join("\n\n");
+            }
+            fs.writeFileSync("dist/release-body.md", body, "utf-8");
+          '
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          ZIP_FILE="$(ls dist/airbrowse-extension-v*.zip | head -n 1)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -s dist/release-body.md ]; then
+              gh release edit "$TAG" --title "$TAG" --notes-file dist/release-body.md
+            fi
+            if [ -n "$ZIP_FILE" ]; then
+              gh release upload "$TAG" "$ZIP_FILE" --clobber
+            fi
+          else
+            if [ -s dist/release-body.md ]; then
+              gh release create "$TAG" "$ZIP_FILE" --title "$TAG" --notes-file dist/release-body.md
+            else
+              gh release create "$TAG" "$ZIP_FILE" --title "$TAG" --generate-notes
+            fi
+          fi
