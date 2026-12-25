@@ -76,6 +76,7 @@ jobs:
           else
             TITLE="$TAG"
           fi
+          TITLE="$(printf '%s' "$TITLE" | sed -E 's/^[Rr][Ee][Ll][Ee][Aa][Ss][Ee]:[[:space:]]*//')"
           ZIP_FILE="$(ls dist/airbrowse-extension-v*.zip | head -n 1)"
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [ -s dist/release-body.md ]; then
