@@ -789,7 +789,8 @@ export class ExtensionBridgeServer {
     }
 
     // Tab-targeted commands: route to owning browser with automatic fallback across connected browsers
-    const rawTabId = params && typeof params.tabId === 'number' ? params.tabId : Number(params?.tabId);
+    const rawTabParam = params?.tabId !== undefined ? params.tabId : params?.openerTabId;
+    const rawTabId = typeof rawTabParam === 'number' ? rawTabParam : Number(rawTabParam);
     if (Number.isInteger(rawTabId) && rawTabId > 0) {
       const candidates = this.getTabRoutingCandidates(rawTabId);
       let lastErr: unknown;
@@ -805,6 +806,13 @@ export class ExtensionBridgeServer {
           } else {
             candidate.knownTabIds.add(rawTabId);
             this.tabOwnerMap.set(rawTabId, candidate.id);
+            if (method === 'consumeChildTab' && res && typeof res === 'object') {
+              const childTabId = Number((res as Record<string, unknown>).tabId);
+              if (Number.isInteger(childTabId) && childTabId > 0) {
+                candidate.knownTabIds.add(childTabId);
+                this.tabOwnerMap.set(childTabId, candidate.id);
+              }
+            }
           }
           return res;
         } catch (err) {
