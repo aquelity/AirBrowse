@@ -239,40 +239,63 @@ class ExtensionLocator {
   }
 
   async click(opts?: { timeout?: number }): Promise<void> {
-    const point = await this.page.evalExpression<{ x: number; y: number } | null>(
+    // Dispatch DOM pointer/mouse/click events via Runtime.evaluate instead of CDP
+    // Input.dispatchMouseEvent, which triggers Chromium FocusOwningWebContents on macOS
+    // and steals OS foreground focus from the user's active application.
+    const timeout = opts?.timeout ?? 10000;
+    const clicked = await this.page.evalExpression<boolean>(
       `(function(){
         ${RESOLVE_ELEMENT_HELPER}
         var el = resolveQuery(${JSON.stringify(this.query)}, false);
-        if (!el) return null;
+        if (!el) return false;
         el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
         var rect = el.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return null;
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      })()`
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        var cx = rect.left + rect.width / 2;
+        var cy = rect.top + rect.height / 2;
+        var win = (el.ownerDocument && el.ownerDocument.defaultView) ? el.ownerDocument.defaultView : window;
+        var common = { bubbles: true, cancelable: true, composed: true, view: win, clientX: cx, clientY: cy, screenX: cx, screenY: cy, button: 0 };
+        function firePointer(type, buttons) {
+          if (typeof win.PointerEvent !== 'function') return;
+          try {
+            var opts = {};
+            for (var k in common) opts[k] = common[k];
+            opts.buttons = buttons;
+            opts.pointerId = 1;
+            opts.pointerType = 'mouse';
+            opts.isPrimary = true;
+            el.dispatchEvent(new win.PointerEvent(type, opts));
+          } catch (e) {}
+        }
+        function fireMouse(type, buttons, detail) {
+          try {
+            var opts = {};
+            for (var k in common) opts[k] = common[k];
+            opts.buttons = buttons;
+            opts.detail = detail;
+            el.dispatchEvent(new win.MouseEvent(type, opts));
+          } catch (e) {}
+        }
+        firePointer('pointerover', 0);
+        fireMouse('mouseover', 0, 0);
+        firePointer('pointermove', 0);
+        fireMouse('mousemove', 0, 0);
+        firePointer('pointerdown', 1);
+        fireMouse('mousedown', 1, 1);
+        firePointer('pointerup', 0);
+        fireMouse('mouseup', 0, 1);
+        if (typeof el.click === 'function') {
+          el.click();
+        } else {
+          fireMouse('click', 0, 1);
+        }
+        return true;
+      })()`,
+      timeout
     );
-    if (!point) {
+    if (!clicked) {
       throw new Error('Element is not visible or detached from DOM');
     }
-    const timeout = opts?.timeout ?? 10000;
-    await this.page.cdp('Input.dispatchMouseEvent', {
-      type: 'mouseMoved',
-      x: point.x,
-      y: point.y,
-    }, timeout);
-    await this.page.cdp('Input.dispatchMouseEvent', {
-      type: 'mousePressed',
-      x: point.x,
-      y: point.y,
-      button: 'left',
-      clickCount: 1,
-    }, timeout);
-    await this.page.cdp('Input.dispatchMouseEvent', {
-      type: 'mouseReleased',
-      x: point.x,
-      y: point.y,
-      button: 'left',
-      clickCount: 1,
-    }, timeout);
     await this.page.refreshUrl().catch(() => {});
   }
 
@@ -283,7 +306,13 @@ class ExtensionLocator {
         var el = resolveQuery(${JSON.stringify(this.query)}, false);
         if (!el) return false;
         el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-        el.focus();
+        try {
+          if (document.activeElement !== el && typeof el.focus === 'function') {
+            el.focus({ preventScroll: true });
+          }
+        } catch (e) {
+          try { if (typeof el.focus === 'function') el.focus(); } catch (e2) {}
+        }
         var tag = el.tagName.toLowerCase();
         if (tag === 'input' || tag === 'textarea') {
           var proto = tag === 'textarea' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
@@ -357,7 +386,7 @@ class ExtensionLocator {
 
   async press(key: string, _opts?: { timeout?: number }): Promise<void> {
     await this.page.evalExpression(
-      `(function(){ ${RESOLVE_ELEMENT_HELPER} var el = resolveQuery(${JSON.stringify(this.query)}, false); if (el && typeof el.focus === 'function') el.focus(); })()`
+      `(function(){ ${RESOLVE_ELEMENT_HELPER} var el = resolveQuery(${JSON.stringify(this.query)}, false); if (el && document.activeElement !== el && typeof el.focus === 'function') { try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) {} } } })()`
     );
     await this.page.keyboard.press(key);
   }
@@ -483,46 +512,158 @@ export class ExtensionPage {
 
   public readonly mouse = {
     wheel: async (deltaX: number, deltaY: number): Promise<void> => {
-      await this.cdp('Input.dispatchMouseEvent', {
-        type: 'mouseWheel',
-        x: 640,
-        y: 400,
-        deltaX,
-        deltaY,
-      });
+      // Scroll via DOM instead of CDP Input.dispatchMouseEvent (mouseWheel) to avoid
+      // triggering macOS Chromium window focus activation.
+      await this.evalExpression(
+        `(function(dx, dy){
+          var cx = Math.floor((window.innerWidth || 1280) / 2);
+          var cy = Math.floor((window.innerHeight || 800) / 2);
+          var target = document.elementFromPoint(cx, cy);
+          var scroller = null;
+          var cur = target;
+          while (cur && cur !== document.body && cur !== document.documentElement) {
+            var st = window.getComputedStyle(cur);
+            var oy = st.overflowY;
+            var ox = st.overflowX;
+            var canY = dy !== 0 && (oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 2;
+            var canX = dx !== 0 && (ox === 'auto' || ox === 'scroll' || ox === 'overlay') && cur.scrollWidth > cur.clientWidth + 2;
+            if (canY || canX) { scroller = cur; break; }
+            cur = cur.parentElement;
+          }
+          if (scroller) {
+            scroller.scrollTop += dy;
+            scroller.scrollLeft += dx;
+          } else {
+            window.scrollBy(dx, dy);
+          }
+        })(${JSON.stringify(deltaX)}, ${JSON.stringify(deltaY)})`
+      );
     },
   };
 
   public readonly keyboard = {
     press: async (key: string): Promise<void> => {
+      // Dispatch DOM keyboard events + default editing/submit behaviors without CDP
+      // Input.dispatchKeyEvent so background tabs never yank OS focus on macOS.
       const { modifiers, def } = parseKeySpec(key);
-      await this.cdp('Input.dispatchKeyEvent', {
-        type: 'rawKeyDown',
-        modifiers,
+      const payload = JSON.stringify({
         key: def.key,
         code: def.code,
-        windowsVirtualKeyCode: def.keyCode,
-        nativeVirtualKeyCode: def.keyCode,
-        ...(def.text ? { text: def.text, unmodifiedText: def.text } : {}),
+        keyCode: def.keyCode,
+        text: def.text || '',
+        altKey: Boolean(modifiers & 1),
+        ctrlKey: Boolean(modifiers & 2),
+        metaKey: Boolean(modifiers & 4),
+        shiftKey: Boolean(modifiers & 8),
       });
-      if (def.text && modifiers === 0) {
-        await this.cdp('Input.dispatchKeyEvent', {
-          type: 'char',
-          text: def.text,
-          unmodifiedText: def.text,
-        });
-      }
-      await this.cdp('Input.dispatchKeyEvent', {
-        type: 'keyUp',
-        modifiers,
-        key: def.key,
-        code: def.code,
-        windowsVirtualKeyCode: def.keyCode,
-        nativeVirtualKeyCode: def.keyCode,
-      });
+      await this.evalExpression(
+        `(function(k){
+          var el = document.activeElement || document.body || document.documentElement;
+          if (!el) return;
+          var win = (el.ownerDocument && el.ownerDocument.defaultView) ? el.ownerDocument.defaultView : window;
+          var evInit = {
+            key: k.key,
+            code: k.code,
+            keyCode: k.keyCode,
+            which: k.keyCode,
+            altKey: k.altKey,
+            ctrlKey: k.ctrlKey,
+            metaKey: k.metaKey,
+            shiftKey: k.shiftKey,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          };
+          var downEv = new win.KeyboardEvent('keydown', evInit);
+          var notCancelled = el.dispatchEvent(downEv);
+          var tag = el.tagName ? el.tagName.toLowerCase() : '';
+          var isTextInput = tag === 'input' || tag === 'textarea';
+          function setNativeValue(node, nextVal) {
+            var proto = node.tagName.toLowerCase() === 'textarea' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+            var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+            if (desc && desc.set) desc.set.call(node, nextVal); else node.value = nextVal;
+            node.dispatchEvent(new win.Event('input', { bubbles: true }));
+          }
+          if (notCancelled) {
+            if ((k.metaKey || k.ctrlKey) && k.key.toLowerCase() === 'a') {
+              if (isTextInput && typeof el.select === 'function') {
+                el.select();
+              } else if (el.isContentEditable && win.getSelection) {
+                var sel = win.getSelection();
+                if (sel) { sel.selectAllChildren(el); }
+              }
+            } else if (k.key === 'Backspace' || k.key === 'Delete') {
+              if (isTextInput) {
+                var val = String(el.value || '');
+                var start = typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+                var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : val.length;
+                if (end > start) {
+                  setNativeValue(el, val.slice(0, start) + val.slice(end));
+                } else if (k.key === 'Backspace' && start > 0) {
+                  setNativeValue(el, val.slice(0, start - 1) + val.slice(end));
+                } else if (k.key === 'Delete' && end < val.length) {
+                  setNativeValue(el, val.slice(0, start) + val.slice(end + 1));
+                }
+              } else if (el.isContentEditable) {
+                el.textContent = '';
+                el.dispatchEvent(new win.Event('input', { bubbles: true }));
+              }
+            } else if (k.key === 'Enter') {
+              if (tag === 'textarea') {
+                var tv = String(el.value || '');
+                var ts = typeof el.selectionStart === 'number' ? el.selectionStart : tv.length;
+                var te = typeof el.selectionEnd === 'number' ? el.selectionEnd : tv.length;
+                setNativeValue(el, tv.slice(0, ts) + '\\n' + tv.slice(te));
+              } else if (el.form) {
+                if (typeof el.form.requestSubmit === 'function') {
+                  el.form.requestSubmit();
+                } else {
+                  var submitBtn = el.form.querySelector('button[type="submit"], input[type="submit"], button:not([type])');
+                  if (submitBtn && typeof submitBtn.click === 'function') submitBtn.click();
+                  else if (typeof el.form.submit === 'function') el.form.submit();
+                }
+              } else if (tag === 'a' || tag === 'button' || (el.getAttribute && el.getAttribute('role') === 'button')) {
+                if (typeof el.click === 'function') el.click();
+              }
+            } else if (k.text && !k.ctrlKey && !k.metaKey && !k.altKey) {
+              if (isTextInput) {
+                var iv = String(el.value || '');
+                var is = typeof el.selectionStart === 'number' ? el.selectionStart : iv.length;
+                var ie = typeof el.selectionEnd === 'number' ? el.selectionEnd : iv.length;
+                setNativeValue(el, iv.slice(0, is) + k.text + iv.slice(ie));
+              } else if (el.isContentEditable) {
+                el.textContent = String(el.textContent || '') + k.text;
+                el.dispatchEvent(new win.Event('input', { bubbles: true }));
+              }
+            }
+          }
+          el.dispatchEvent(new win.KeyboardEvent('keyup', evInit));
+        })(${payload})`
+      );
     },
     insertText: async (text: string): Promise<void> => {
-      await this.cdp('Input.insertText', { text });
+      await this.evalExpression(
+        `(function(txt){
+          var el = document.activeElement;
+          if (!el) return;
+          var win = (el.ownerDocument && el.ownerDocument.defaultView) ? el.ownerDocument.defaultView : window;
+          var tag = el.tagName ? el.tagName.toLowerCase() : '';
+          if (tag === 'input' || tag === 'textarea') {
+            var val = String(el.value || '');
+            var start = typeof el.selectionStart === 'number' ? el.selectionStart : val.length;
+            var end = typeof el.selectionEnd === 'number' ? el.selectionEnd : val.length;
+            var nextVal = val.slice(0, start) + txt + val.slice(end);
+            var proto = tag === 'textarea' ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+            var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+            if (desc && desc.set) desc.set.call(el, nextVal); else el.value = nextVal;
+            el.dispatchEvent(new win.Event('input', { bubbles: true }));
+            el.dispatchEvent(new win.Event('change', { bubbles: true }));
+          } else if (el.isContentEditable) {
+            el.textContent = String(el.textContent || '') + txt;
+            el.dispatchEvent(new win.Event('input', { bubbles: true }));
+          }
+        })(${JSON.stringify(text)})`
+      );
     },
   };
 

@@ -34,6 +34,8 @@ const tabDialogPolicies = new Map();
 const tabDialogs = new Map();
 // Map<openerTabId, { tabId, url, title, createdAt }>
 const recentChildTabs = new Map();
+// Map<windowId, tabId> — last active non-AI (or user-selected) tab per window
+const lastUserActiveTabByWindow = new Map();
 // Live AI task execution pulse / gate prompt state (AB-047 & AB-044)
 let activeTaskPulse = null;
 
@@ -736,11 +738,15 @@ async function handleBridgeCommand(msg) {
     } else if (method === 'activateTab') {
       const targetTabId = Number(params.tabId);
       if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
-      const tab = await chrome.tabs.update(targetTabId, { active: true });
-      if (params.focusWindow === true && tab && tab.windowId !== undefined) {
-        await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      if (settings.openInBackground && params.force !== true) {
+        result = { tabId: targetTabId, active: false, skippedForBackground: true };
+      } else {
+        const tab = await chrome.tabs.update(targetTabId, { active: true });
+        if (params.focusWindow === true && tab && tab.windowId !== undefined) {
+          await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+        }
+        result = { tabId: targetTabId, active: true };
       }
-      result = { tabId: targetTabId, active: true };
     } else if (method === 'closeTab') {
       const targetTabId = Number(params.tabId);
       if (!Number.isInteger(targetTabId)) throw new Error('Invalid tabId');
@@ -770,14 +776,20 @@ async function handleBridgeCommand(msg) {
         let prevActiveTabId = null;
         try {
           await setCapsuleVisibleOnTab(targetTabId, false);
-          const targetTab = await chrome.tabs.get(targetTabId).catch(() => null);
-          if (targetTab && !targetTab.active && targetTab.windowId !== undefined) {
-            const [prevActive] = await chrome.tabs.query({ active: true, windowId: targetTab.windowId });
-            if (prevActive && prevActive.id !== undefined && prevActive.id !== targetTabId) {
-              prevActiveTabId = prevActive.id;
+          // When openInBackground is enabled, Emulation.setFocusEmulationEnabled already
+          // allows capturing background tabs directly without activating the tab or stealing focus.
+          if (!settings.openInBackground) {
+            const targetTab = await chrome.tabs.get(targetTabId).catch(() => null);
+            if (targetTab && !targetTab.active && targetTab.windowId !== undefined) {
+              const [prevActive] = await chrome.tabs.query({ active: true, windowId: targetTab.windowId });
+              if (prevActive && prevActive.id !== undefined && prevActive.id !== targetTabId) {
+                prevActiveTabId = prevActive.id;
+              }
+              await chrome.tabs.update(targetTabId, { active: true }).catch(() => {});
+              await new Promise((resolve) => setTimeout(resolve, 60));
+            } else {
+              await new Promise((resolve) => setTimeout(resolve, 25));
             }
-            await chrome.tabs.update(targetTabId, { active: true }).catch(() => {});
-            await new Promise((resolve) => setTimeout(resolve, 60));
           } else {
             await new Promise((resolve) => setTimeout(resolve, 25));
           }
@@ -1185,6 +1197,14 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
 });
 
+chrome.tabs.onActivated.addListener((activeInfo) => {
+  if (activeInfo && typeof activeInfo.windowId === 'number' && typeof activeInfo.tabId === 'number') {
+    if (!managedTabs.has(activeInfo.tabId)) {
+      lastUserActiveTabByWindow.set(activeInfo.windowId, activeInfo.tabId);
+    }
+  }
+});
+
 // Track child tabs opened by AI-managed tabs for AB-031 automatic follow-through
 chrome.tabs.onCreated.addListener((tab) => {
   if (tab && typeof tab.id === 'number' && typeof tab.openerTabId === 'number' && managedTabs.has(tab.openerTabId)) {
@@ -1194,6 +1214,12 @@ chrome.tabs.onCreated.addListener((tab) => {
       title: tab.title || '',
       createdAt: Date.now(),
     });
+    if (settings.openInBackground && tab.active && typeof tab.windowId === 'number') {
+      const prevUserTabId = lastUserActiveTabByWindow.get(tab.windowId);
+      if (typeof prevUserTabId === 'number' && prevUserTabId !== tab.id) {
+        void chrome.tabs.update(prevUserTabId, { active: true }).catch(() => {});
+      }
+    }
   }
 });
 

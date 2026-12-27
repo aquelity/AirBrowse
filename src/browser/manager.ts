@@ -1224,12 +1224,6 @@ export class BrowserSessionManager {
       const title = await state.page.title().catch(() => '');
       const url = state.page.url();
       const isLoginSuspected = await this.detectLoginPage(state.page, url, title);
-      if (isLoginSuspected) {
-        const maybeExt = state.page as unknown as ExtensionPage;
-        if (typeof maybeExt.tabId === 'number') {
-          void client.sendCommand('activateTab', { tabId: maybeExt.tabId, focusWindow: false }).catch(() => {});
-        }
-      }
       return {
         pageId: state.pageId,
         title,
