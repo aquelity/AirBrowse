@@ -73,23 +73,31 @@ export const CAPSULE_RUNTIME_SCRIPT = `(function(opts) {
       existingHost.remove();
     }
 
+    function applyStyles(el, map) {
+      if (!el || !el.style) return;
+      for (var k in map) {
+        if (Object.prototype.hasOwnProperty.call(map, k)) {
+          try { el.style[k] = map[k]; } catch (e) {}
+        }
+      }
+    }
+
     var host = document.createElement('div');
     host.id = HOST_ID;
     host.setAttribute(HOST_ATTR, '1');
-    host.style.cssText = [
-      'all: initial',
-      'position: fixed',
-      'top: 12px',
-      'left: 50%',
-      'transform: translateX(-50%)',
-      'z-index: 2147483647',
-      'pointer-events: auto',
-      'transition: left 240ms cubic-bezier(0.22,1,0.36,1), right 240ms cubic-bezier(0.22,1,0.36,1), transform 240ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease'
-    ].join(';');
+    applyStyles(host, {
+      all: 'initial',
+      position: 'fixed',
+      top: '12px',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      zIndex: '2147483647',
+      pointerEvents: 'auto',
+      transition: 'left 240ms cubic-bezier(0.22,1,0.36,1), right 240ms cubic-bezier(0.22,1,0.36,1), transform 240ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease'
+    });
 
     var shadow = host.attachShadow({ mode: 'open' });
-    var style = document.createElement('style');
-    style.textContent = [
+    var cssText = [
       ':host { all: initial; }',
       '.ab-pill {',
       '  display: inline-flex; align-items: center; gap: 9px;',
@@ -133,54 +141,130 @@ export const CAPSULE_RUNTIME_SCRIPT = `(function(opts) {
       '.ab-detach:hover { background: rgba(239, 68, 68, 0.85); color: #ffffff; }'
     ].join('\\n');
 
+    var sheetApplied = false;
+    try {
+      if (typeof CSSStyleSheet === 'function' && 'adoptedStyleSheets' in shadow) {
+        var sheet = new CSSStyleSheet();
+        sheet.replaceSync(cssText);
+        shadow.adoptedStyleSheets = [sheet];
+        sheetApplied = true;
+      }
+    } catch (e) {}
+    if (!sheetApplied) {
+      var style = document.createElement('style');
+      style.textContent = cssText;
+      shadow.appendChild(style);
+    }
+
     var copy = getCopy(lang);
     var pill = document.createElement('div');
     pill.className = 'ab-pill';
+    applyStyles(pill, {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '9px',
+      padding: '6px 14px 6px 10px',
+      borderRadius: '999px',
+      background: 'rgba(15, 23, 42, 0.88)',
+      color: '#f8fafc',
+      backdropFilter: 'blur(12px)',
+      webkitBackdropFilter: 'blur(12px)',
+      border: '1px solid rgba(16, 185, 129, 0.42)',
+      boxShadow: '0 6px 20px rgba(2, 6, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+      fontFamily: 'system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+      fontSize: '12.5px',
+      lineHeight: '1.3',
+      whiteSpace: 'nowrap',
+      userSelect: 'none'
+    });
 
-    // Inline official AirBrowse brand mark SVG (assets/logo.svg, zero network requests)
-    var logoWrap = document.createElement('span');
-    logoWrap.innerHTML = '<svg class="ab-logo" viewBox="52 52 408 408" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">'
-      + '<defs>'
-      + '<path id="ab-pane" d="M 64.5 356.4 L 122.5 189.6 Q 131 165 154.8 154.6 L 357.2 66.4 Q 381 56 372.5 80.6 L 314.5 247.4 Q 306 272 282.2 282.4 L 79.8 370.6 Q 56 381 64.5 356.4 Z"/>'
-      + '<clipPath id="ab-clip-back"><use href="#ab-pane"/></clipPath>'
-      + '<clipPath id="ab-clip-front"><use href="#ab-pane" transform="translate(75 75)"/></clipPath>'
-      + '<linearGradient id="ab-back-fill" x1="60" y1="380" x2="380" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#1E293B"/><stop offset="52%" stop-color="#334155"/><stop offset="100%" stop-color="#475569"/></linearGradient>'
-      + '<linearGradient id="ab-back-edge" x1="130" y1="165" x2="310" y2="275" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.65"/><stop offset="50%" stop-color="#94A3B8" stop-opacity="0.3"/><stop offset="100%" stop-color="#1E293B" stop-opacity="0.6"/></linearGradient>'
-      + '<linearGradient id="ab-front-fill" x1="131" y1="456" x2="456" y2="131" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#059669" stop-opacity="0.94"/><stop offset="50%" stop-color="#10B981" stop-opacity="0.90"/><stop offset="100%" stop-color="#14D4A0" stop-opacity="0.92"/></linearGradient>'
-      + '<radialGradient id="ab-overlap-glow" cx="250" cy="252" r="165" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#7AF7E8" stop-opacity="0.88"/><stop offset="36%" stop-color="#38BDF8" stop-opacity="0.56"/><stop offset="76%" stop-color="#14B8A6" stop-opacity="0.20"/><stop offset="100%" stop-color="#059669" stop-opacity="0"/></radialGradient>'
-      + '<linearGradient id="ab-front-sheen" x1="195" y1="225" x2="390" y2="355" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="40%" stop-color="#FFFFFF" stop-opacity="0.04"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>'
-      + '<linearGradient id="ab-front-edge" x1="206" y1="240" x2="381" y2="347" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#CCFBF1" stop-opacity="0.82"/><stop offset="52%" stop-color="#34D399" stop-opacity="0.45"/><stop offset="100%" stop-color="#047857" stop-opacity="0.48"/></linearGradient>'
-      + '</defs>'
-      + '<use href="#ab-pane" fill="url(#ab-back-fill)" stroke="url(#ab-back-edge)" stroke-width="6"/>'
-      + '<use href="#ab-pane" transform="translate(75 75)" fill="url(#ab-front-fill)"/>'
-      + '<g clip-path="url(#ab-clip-front)"><g clip-path="url(#ab-clip-back)"><rect x="120" y="120" width="275" height="275" fill="url(#ab-overlap-glow)"/></g><use href="#ab-pane" fill="none" stroke="#E0F2FE" stroke-opacity="0.35" stroke-width="6"/></g>'
-      + '<use href="#ab-pane" transform="translate(75 75)" fill="url(#ab-front-sheen)" stroke="url(#ab-front-edge)" stroke-width="6"/>'
-      + '</svg>';
+    // Build official AirBrowse brand mark SVG via DOM APIs (Trusted Types & strict CSP safe, zero innerHTML)
+    function svgEl(tag, attrs, kids) {
+      var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      if (attrs) {
+        for (var k in attrs) {
+          if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, attrs[k]);
+        }
+      }
+      if (kids) {
+        for (var i = 0; i < kids.length; i++) el.appendChild(kids[i]);
+      }
+      return el;
+    }
+    function svgStops(list) {
+      var out = [];
+      for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        var a = { offset: s[0], 'stop-color': s[1] };
+        if (s[2] !== undefined) a['stop-opacity'] = s[2];
+        out.push(svgEl('stop', a));
+      }
+      return out;
+    }
+    var logoEl = svgEl('svg', { 'class': 'ab-logo', width: '24', height: '24', viewBox: '52 52 408 408', fill: 'none', 'aria-hidden': 'true' }, [
+      svgEl('defs', null, [
+        svgEl('path', { id: 'ab-pane', d: 'M 64.5 356.4 L 122.5 189.6 Q 131 165 154.8 154.6 L 357.2 66.4 Q 381 56 372.5 80.6 L 314.5 247.4 Q 306 272 282.2 282.4 L 79.8 370.6 Q 56 381 64.5 356.4 Z' }),
+        svgEl('clipPath', { id: 'ab-clip-back' }, [svgEl('use', { href: '#ab-pane' })]),
+        svgEl('clipPath', { id: 'ab-clip-front' }, [svgEl('use', { href: '#ab-pane', transform: 'translate(75 75)' })]),
+        svgEl('linearGradient', { id: 'ab-back-fill', x1: '60', y1: '380', x2: '380', y2: '60', gradientUnits: 'userSpaceOnUse' }, svgStops([['0%', '#1E293B'], ['52%', '#334155'], ['100%', '#475569']])),
+        svgEl('linearGradient', { id: 'ab-back-edge', x1: '130', y1: '165', x2: '310', y2: '275', gradientUnits: 'userSpaceOnUse' }, svgStops([['0%', '#CBD5E1', '0.65'], ['50%', '#94A3B8', '0.3'], ['100%', '#1E293B', '0.6']])),
+        svgEl('linearGradient', { id: 'ab-front-fill', x1: '131', y1: '456', x2: '456', y2: '131', gradientUnits: 'userSpaceOnUse' }, svgStops([['0%', '#059669', '0.94'], ['50%', '#10B981', '0.90'], ['100%', '#14D4A0', '0.92']])),
+        svgEl('radialGradient', { id: 'ab-overlap-glow', cx: '250', cy: '252', r: '165', gradientUnits: 'userSpaceOnUse' }, svgStops([['0%', '#7AF7E8', '0.88'], ['36%', '#38BDF8', '0.56'], ['76%', '#14B8A6', '0.20'], ['100%', '#059669', '0']])),
+        svgEl('linearGradient', { id: 'ab-front-sheen', x1: '195', y1: '225', x2: '390', y2: '355', gradientUnits: 'userSpaceOnUse' }, svgStops([['0%', '#FFFFFF', '0.22'], ['40%', '#FFFFFF', '0.04'], ['100%', '#FFFFFF', '0']])),
+        svgEl('linearGradient', { id: 'ab-front-edge', x1: '206', y1: '240', x2: '381', y2: '347', gradientUnits: 'userSpaceOnUse' }, svgStops([['0%', '#CCFBF1', '0.82'], ['52%', '#34D399', '0.45'], ['100%', '#047857', '0.48']]))
+      ]),
+      svgEl('use', { href: '#ab-pane', fill: 'url(#ab-back-fill)', stroke: 'url(#ab-back-edge)', 'stroke-width': '6' }),
+      svgEl('use', { href: '#ab-pane', transform: 'translate(75 75)', fill: 'url(#ab-front-fill)' }),
+      svgEl('g', { 'clip-path': 'url(#ab-clip-front)' }, [
+        svgEl('g', { 'clip-path': 'url(#ab-clip-back)' }, [svgEl('rect', { x: '120', y: '120', width: '275', height: '275', fill: 'url(#ab-overlap-glow)' })]),
+        svgEl('use', { href: '#ab-pane', fill: 'none', stroke: '#E0F2FE', 'stroke-opacity': '0.35', 'stroke-width': '6' })
+      ]),
+      svgEl('use', { href: '#ab-pane', transform: 'translate(75 75)', fill: 'url(#ab-front-sheen)', stroke: 'url(#ab-front-edge)', 'stroke-width': '6' })
+    ]);
+    applyStyles(logoEl, { width: '24px', height: '24px', flexShrink: '0', display: 'block' });
 
     var dot = document.createElement('span');
     dot.className = 'ab-dot';
+    applyStyles(dot, {
+      width: '6px',
+      height: '6px',
+      borderRadius: '50%',
+      background: '#10b981',
+      flexShrink: '0',
+      display: 'inline-block'
+    });
 
     var statusEl = document.createElement('span');
     statusEl.className = 'ab-status';
     statusEl.textContent = copy.status;
+    applyStyles(statusEl, { fontWeight: '600', letterSpacing: '-0.01em', color: '#f8fafc' });
 
     var sep = document.createElement('span');
     sep.className = 'ab-sep';
+    applyStyles(sep, { width: '1px', height: '13px', background: 'rgba(148, 163, 184, 0.35)', flexShrink: '0', display: 'inline-block' });
 
     var tokWrap = document.createElement('span');
     tokWrap.className = 'ab-tokens';
+    applyStyles(tokWrap, { display: 'inline-flex', alignItems: 'baseline', gap: '3px', color: '#cbd5e1', fontSize: '12px' });
     var prefixEl = document.createElement('span');
     prefixEl.textContent = copy.savedPrefix;
     var numEl = document.createElement('span');
     numEl.className = 'ab-num';
     numEl.textContent = formatTokens(initialTokens);
+    applyStyles(numEl, {
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+      fontVariantNumeric: 'tabular-nums',
+      fontWeight: '700',
+      color: '#34d399',
+      transition: 'color 220ms ease, text-shadow 220ms ease'
+    });
     var unitEl = document.createElement('span');
     unitEl.textContent = copy.unit;
     tokWrap.appendChild(prefixEl);
     tokWrap.appendChild(numEl);
     tokWrap.appendChild(unitEl);
 
-    pill.appendChild(logoWrap.firstChild);
+    pill.appendChild(logoEl);
     pill.appendChild(dot);
     pill.appendChild(statusEl);
     pill.appendChild(sep);
@@ -193,6 +277,25 @@ export const CAPSULE_RUNTIME_SCRIPT = `(function(opts) {
       detachBtn.className = 'ab-detach';
       detachBtn.textContent = copy.detach;
       detachBtn.title = copy.detachTitle;
+      applyStyles(detachBtn, {
+        marginLeft: '2px',
+        border: '0',
+        borderRadius: '999px',
+        padding: '3px 10px',
+        fontFamily: 'inherit',
+        fontSize: '11.5px',
+        fontWeight: '600',
+        background: 'rgba(255, 255, 255, 0.10)',
+        color: '#e2e8f0',
+        cursor: 'pointer',
+        transition: 'background-color 140ms ease, color 140ms ease'
+      });
+      detachBtn.addEventListener('mouseenter', function() {
+        applyStyles(detachBtn, { background: 'rgba(239, 68, 68, 0.85)', color: '#ffffff' });
+      });
+      detachBtn.addEventListener('mouseleave', function() {
+        applyStyles(detachBtn, { background: 'rgba(255, 255, 255, 0.10)', color: '#e2e8f0' });
+      });
       detachBtn.addEventListener('click', function(ev) {
         ev.stopPropagation();
         ev.preventDefault();
@@ -234,7 +337,6 @@ export const CAPSULE_RUNTIME_SCRIPT = `(function(opts) {
       }
     });
 
-    shadow.appendChild(style);
     shadow.appendChild(pill);
     document.documentElement.appendChild(host);
 
@@ -250,9 +352,11 @@ export const CAPSULE_RUNTIME_SCRIPT = `(function(opts) {
       }
       if (delta > 0) {
         numEl.classList.add('is-bump');
+        applyStyles(numEl, { color: '#a7f3d0', textShadow: '0 0 10px rgba(52, 211, 153, 0.75)' });
         if (bumpTimer) clearTimeout(bumpTimer);
         bumpTimer = setTimeout(function() {
           numEl.classList.remove('is-bump');
+          applyStyles(numEl, { color: '#34d399', textShadow: 'none' });
         }, 520);
       }
       if (targetVal === currentValue) {

@@ -162,6 +162,8 @@ describe('dashboard HTML regression guards', () => {
     expect(html).toContain('id="inp-bridge-port"');
     expect(html).toContain('id="btn-install-ext-store"');
     expect(html).toContain('https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng');
+    expect(html).toContain('id="btn-install-ext-edge"');
+    expect(html).toContain('https://microsoftedge.microsoft.com/addons/detail/cfndcoeekgfipjlckgffaaplfjbcpfpa');
     expect(html).toContain('id="btn-open-ext-folder"');
     expect(html).toContain('/api/extension/status');
     expect(html).toContain('/api/extension/open-folder');

@@ -294,13 +294,14 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         lblBridgePort: '本地桥接端口（仅 127.0.0.1 回环监听）',
         hintBridgePort: (port, mask) => '127.0.0.1:' + port + (mask ? ' · Token ' + mask : ''),
         extInstallTitle: '如何安装 AirBrowse 伴侣扩展',
-        extInstallDesc: '纯本地直连零云端，推荐直接从 Chrome 应用商店一键安装；如无法访问商店，也可使用下方备用手动加载：',
-        btnInstallExtStore: '前往 Chrome 应用商店一键安装 ↗',
+        extInstallDesc: '纯本地直连零云端，推荐直接从 Chrome 或 Edge 应用商店一键安装；如无法访问商店，也可使用下方备用手动加载：',
+        btnInstallExtStore: 'Chrome 应用商店一键安装 ↗',
+        btnInstallExtEdge: 'Edge 应用商店一键安装 ↗',
         btnOpenExtFolder: '备用：打开本地扩展目录手动加载',
         extFolderOpened: '已打开本地扩展目录，请在浏览器扩展页点击「加载已解压的扩展程序」',
         extInstallSteps: [
-          '推荐方式：点击下方「前往 Chrome 应用商店一键安装」，在商店页点击「添加至 Chrome」',
-          '备用方式（若无法访问应用商店）：在 chrome://extensions 开启「开发者模式」，点击下方「备用：打开本地扩展目录手动加载」并通过「加载已解压的扩展程序」加载',
+          '推荐方式：点击下方「Chrome 应用商店一键安装」或「Edge 应用商店一键安装」，在商店页点击添加扩展',
+          '备用方式（若无法访问应用商店）：在 chrome://extensions 或 edge://extensions 开启「开发者模式」，点击下方「备用：打开本地扩展目录手动加载」并通过「加载已解压的扩展程序」加载',
           '点击浏览器右上角拼图图标固定 AirBrowse 伴侣扩展，亮起绿灯即完成配对',
         ],
         secUiTitle: '界面与统计隐私',
@@ -712,13 +713,14 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
         lblBridgePort: 'Local Bridge Port (127.0.0.1 loopback only)',
         hintBridgePort: (port, mask) => '127.0.0.1:' + port + (mask ? ' · Token ' + mask : ''),
         extInstallTitle: 'How to Install the Companion Extension',
-        extInstallDesc: '100% local direct bridge with zero cloud — install in one click from the Chrome Web Store, or use the local folder fallback below:',
+        extInstallDesc: '100% local direct bridge with zero cloud — install in one click from the Chrome Web Store or Microsoft Edge Add-ons, or use the local folder fallback below:',
         btnInstallExtStore: 'Install from Chrome Web Store ↗',
+        btnInstallExtEdge: 'Install from Edge Add-ons ↗',
         btnOpenExtFolder: 'Fallback: Open Local Extension Folder',
-        extFolderOpened: 'Opened extension folder — choose Load unpacked in chrome://extensions',
+        extFolderOpened: 'Opened extension folder — choose Load unpacked in chrome://extensions or edge://extensions',
         extInstallSteps: [
-          'Recommended: Click Install from Chrome Web Store below and choose Add to Chrome',
-          'Fallback (if store is unreachable): Open chrome://extensions, enable Developer mode, click Fallback: Open Local Extension Folder, and load via Load unpacked',
+          'Recommended: Click Install from Chrome Web Store or Install from Edge Add-ons below and add the extension',
+          'Fallback (if stores are unreachable): Open chrome://extensions or edge://extensions, enable Developer mode, click Fallback: Open Local Extension Folder, and load via Load unpacked',
           'Pin AirBrowse Companion from the toolbar puzzle icon — a green status dot means it is paired',
         ],
         secUiTitle: 'Interface & Privacy',
@@ -1104,6 +1106,8 @@ export function buildScriptI18n(params: { safeToken: string; safeLang: string })
       document.getElementById('txt-ext-install-desc').textContent = L.extInstallDesc;
       const storeBtn = document.getElementById('btn-install-ext-store');
       if (storeBtn) storeBtn.textContent = L.btnInstallExtStore;
+      const edgeStoreBtn = document.getElementById('btn-install-ext-edge');
+      if (edgeStoreBtn) edgeStoreBtn.textContent = L.btnInstallExtEdge;
       document.getElementById('btn-open-ext-folder').textContent = L.btnOpenExtFolder;
       const stepsEl = document.getElementById('ext-install-steps');
       if (stepsEl && Array.isArray(L.extInstallSteps)) {

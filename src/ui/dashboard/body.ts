@@ -476,6 +476,7 @@ export function buildDashboardBody(params: { safeVersion: string }): string {
             <ol class="ext-steps" id="ext-install-steps"></ol>
             <div class="ext-panel-actions">
               <a class="btn btn-primary" id="btn-install-ext-store" href="https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"></a>
+              <a class="btn btn-primary" id="btn-install-ext-edge" href="https://microsoftedge.microsoft.com/addons/detail/cfndcoeekgfipjlckgffaaplfjbcpfpa" target="_blank" rel="noopener noreferrer" style="text-decoration:none;"></a>
               <button class="btn" type="button" id="btn-open-ext-folder"></button>
               <span class="form-hint mono" id="ext-folder-path"></span>
             </div>

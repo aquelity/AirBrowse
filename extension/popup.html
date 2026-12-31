@@ -13,55 +13,18 @@
       <div class="brand-row">
         <img class="brand-logo" src="icons/icon48.png" alt="AirBrowse" />
         <span class="brand-name" id="lbl-app-name">AirBrowse</span>
+        <span class="brand-ver mono" id="lbl-ext-ver">v1.6.0</span>
       </div>
       <div class="header-right">
         <span class="status-inline" id="status-chip">
           <span class="status-dot" id="status-dot"></span>
           <span id="status-text">…</span>
         </span>
-        <button class="icon-btn" id="btn-toggle-settings" type="button" title="Settings" aria-label="Settings">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-        </button>
+        <button class="btn-console-chip" id="btn-open-options" type="button"></button>
       </div>
     </header>
 
-    <!-- Inline Lightweight Settings Drawer -->
-    <section class="settings-drawer hidden" id="settings-drawer">
-      <div class="field-group">
-        <span class="field-label" id="lbl-settings-lang">语言 / Language</span>
-        <div class="lang-seg" role="group" aria-label="Language">
-          <button class="lang-seg-btn" id="btn-lang-zh" type="button" data-lang="zh-CN">简体中文</button>
-          <button class="lang-seg-btn" id="btn-lang-en" type="button" data-lang="en">English</button>
-        </div>
-      </div>
-      <details class="advanced-settings" id="advanced-settings">
-        <summary class="advanced-summary">
-          <span id="lbl-settings-advanced"></span>
-          <span class="advanced-action" id="lbl-settings-advanced-action"></span>
-        </summary>
-        <div class="advanced-body">
-          <div class="field-group">
-            <label class="field-label" for="inp-port" id="lbl-settings-port"></label>
-            <input class="input mono" id="inp-port" type="number" min="1024" max="65535" value="19384" />
-            <div class="field-hint" id="lbl-settings-port-hint"></div>
-          </div>
-          <div class="field-group">
-            <label class="field-label" for="inp-token" id="lbl-settings-token"></label>
-            <input class="input mono" id="inp-token" type="password" autocomplete="off" />
-            <div class="field-hint" id="lbl-settings-token-hint"></div>
-          </div>
-        </div>
-      </details>
-      <div class="drawer-actions">
-        <button class="drawer-link-btn" id="btn-replay-guide" type="button"></button>
-        <button class="btn btn-primary" id="btn-save-settings" type="button"></button>
-      </div>
-    </section>
-
-    <!-- Connected View (Flat, Hairline-Divided, Zero Box-in-Box) -->
+    <!-- Connected View (Slimmed-Down Remote Control) -->
     <section class="popup-connected hidden" id="view-connected">
       <!-- Live AI Task Pulse & One-Click Emergency Stop (AB-047 / AB-044) -->
       <div class="task-pulse-card hidden" id="task-pulse-card">
@@ -80,7 +43,7 @@
         </div>
       </div>
 
-      <!-- Permanent Hero: All-Time Savings on Top + Today Sub-Row Below -->
+      <!-- Permanent Hero: All-Time Savings (Fully Expanded) + Today Sub-Row -->
       <button class="value-hero" id="card-today-savings" type="button">
         <div class="value-hero-head">
           <span class="value-hero-label" id="lbl-savings-total-title"></span>
@@ -90,7 +53,7 @@
         <div class="value-hero-main">
           <div class="value-hero-figure">
             <span class="value-hero-tokens num" id="val-total-tokens">0</span>
-            <span class="value-hero-unit" id="lbl-savings-unit">Tokens</span>
+            <span class="value-hero-unit" id="lbl-savings-unit">tokens</span>
           </div>
           <span class="value-hero-cost num hidden" id="val-total-cost"></span>
         </div>
@@ -133,7 +96,7 @@
         </label>
       </div>
 
-      <!-- Lightweight Domain Protection Row -->
+      <!-- Slim Site Protection Row -->
       <div class="control-row protect-row">
         <div class="control-copy">
           <div class="toggle-title" id="lbl-protect-title"></div>
@@ -141,41 +104,22 @@
         </div>
         <div class="protect-actions">
           <button class="pill-btn hidden" id="btn-protect-current" type="button"></button>
-          <button class="link-action protect-manage-btn" id="btn-toggle-protect-panel" type="button"></button>
+          <button class="link-action protect-manage-btn" id="btn-manage-domains" type="button"></button>
         </div>
       </div>
-      <div class="protect-panel hidden" id="protect-panel">
-        <div class="protect-add-row">
-          <input class="input mono" id="inp-protect-domain" type="text" autocomplete="off" />
-          <button class="btn btn-primary protect-add-btn" id="btn-add-protect-domain" type="button"></button>
+
+      <!-- Unified Tab Control Block -->
+      <div class="tabs-block" id="tabs-block">
+        <div class="tabs-block-head">
+          <div class="control-copy">
+            <div class="toggle-title" id="lbl-tabs-title"></div>
+            <div class="toggle-sub num" id="lbl-managed-count"></div>
+          </div>
+          <button class="link-action" id="btn-manage-tabs" type="button"></button>
         </div>
-        <div class="protect-error hidden" id="lbl-protect-error"></div>
-        <div class="protect-list" id="protect-domain-list"></div>
+        <button class="btn btn-primary btn-full hidden" id="btn-toggle-tab" type="button"></button>
+        <button class="popup-copy-cmd-btn hidden" id="btn-copy-tab-prompt" type="button"></button>
       </div>
-
-      <!-- Product Guide Row -->
-      <button class="control-row control-row-link" id="btn-popup-guide" type="button">
-        <div class="control-copy">
-          <div class="toggle-title" id="lbl-guide-title"></div>
-          <div class="toggle-sub" id="lbl-guide-sub"></div>
-        </div>
-        <span class="control-action-text" id="lbl-guide-action"></span>
-      </button>
-
-      <!-- Current Tab Takeover / Copy Prompt / Emergency Stop Row -->
-      <div class="stop-row hidden" id="tab-action-wrap">
-        <div class="tab-action-group" id="tab-action-group">
-          <button class="btn btn-primary btn-full hidden" id="btn-copy-tab-prompt" type="button"></button>
-          <button class="btn btn-danger-outline btn-full" id="btn-toggle-tab" type="button"></button>
-        </div>
-        <div class="tab-current-note hidden" id="lbl-tab-managed-note"></div>
-      </div>
-
-      <!-- Flush Footer -->
-      <footer class="popup-footer">
-        <span class="managed-count num" id="lbl-managed-count"></span>
-        <button class="link-action" id="btn-open-console" type="button"></button>
-      </footer>
     </section>
 
     <!-- Disconnected View -->
@@ -200,6 +144,8 @@
       </div>
     </section>
   </div>
+
+  <div class="popup-toast hidden" id="popup-toast" role="status" aria-live="polite"></div>
 
   <script src="i18n.js"></script>
   <script src="popup.js"></script>

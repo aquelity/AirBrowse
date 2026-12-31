@@ -3,8 +3,18 @@
   let currentLang = I18N.detectDefaultLang();
   let currentState = null;
   let savingsData = null;
-  let protectPanelOpen = false;
-  let attachCopiedFeedbackUntil = 0;
+  let toastTimer = null;
+
+  function showPopupToast(msg, durationMs) {
+    const el = document.getElementById('popup-toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.add('hidden');
+    }, durationMs || 3200);
+  }
 
   function buildTabTakeoverPrompt(tabId, rawTitle) {
     const L = I18N.getDict(currentLang);
@@ -20,31 +30,35 @@
     });
   }
 
+  function renderVersionBadge() {
+    const verEl = document.getElementById('lbl-ext-ver');
+    if (!verEl) return;
+    let ver = (currentState && currentState.extensionVersion) || '';
+    if (!ver) {
+      try {
+        ver = (chrome.runtime.getManifest && chrome.runtime.getManifest().version) || '1.6.0';
+      } catch {
+        ver = '1.6.0';
+      }
+    }
+    verEl.textContent = 'v' + String(ver).replace(/^v/i, '');
+  }
+
   function applyStaticLabels() {
     const L = I18N.getDict(currentLang);
     document.documentElement.lang = currentLang;
     document.getElementById('lbl-app-name').textContent = L.appName;
-    document.getElementById('lbl-settings-advanced').textContent = L.settingsAdvancedTitle;
-    syncAdvancedActionLabel();
-    document.getElementById('lbl-settings-port').textContent = L.settingsPort;
-    document.getElementById('lbl-settings-port-hint').textContent = L.settingsPortHint;
-    document.getElementById('lbl-settings-token').textContent = L.settingsToken;
-    document.getElementById('lbl-settings-token-hint').textContent = L.settingsTokenHint;
-    document.getElementById('inp-token').placeholder = L.settingsTokenPlaceholder;
-    document.getElementById('lbl-settings-lang').textContent = '语言 / Language';
-    document.getElementById('btn-save-settings').textContent = L.settingsSave;
-    document.getElementById('btn-replay-guide').textContent = L.settingsReplayGuide;
+    document.getElementById('btn-open-options').textContent = L.btnOpenExtConsole;
+    renderVersionBadge();
 
     document.getElementById('lbl-allow-ai').textContent = L.allowAiTitle;
     document.getElementById('lbl-allow-ai-sub').textContent = L.allowAiSub;
     document.getElementById('lbl-open-bg').textContent = L.openBgTitle;
     document.getElementById('lbl-open-bg-sub').textContent = L.openBgSub;
     document.getElementById('lbl-protect-title').textContent = L.protectTitle;
-    document.getElementById('inp-protect-domain').placeholder = L.protectInputPlaceholder;
-    document.getElementById('btn-add-protect-domain').textContent = L.protectBtnAdd;
-    document.getElementById('lbl-guide-title').textContent = L.guideRowTitle;
-    document.getElementById('lbl-guide-sub').textContent = L.guideRowSub;
-    document.getElementById('lbl-guide-action').textContent = L.guideRowAction;
+    document.getElementById('btn-manage-domains').textContent = L.protectBtnManage;
+    document.getElementById('lbl-tabs-title').textContent = L.tabsBlockTitle;
+    document.getElementById('btn-manage-tabs').textContent = L.tabsBlockManage;
     document.getElementById('lbl-savings-total-title').textContent = L.savingsTotalTitle;
     document.getElementById('lbl-savings-today').textContent = L.savingsTodayLabel;
     document.getElementById('lbl-savings-tag').textContent = L.savingsTag;
@@ -52,7 +66,6 @@
     document.getElementById('lbl-noise-k').textContent = L.savingsNoiseLabel;
     document.getElementById('lbl-turns-k').textContent = L.savingsTurnsLabel;
     document.getElementById('total-empty-hint').textContent = L.savingsTotalEmpty;
-    document.getElementById('btn-open-console').textContent = L.openConsole;
 
     document.getElementById('lbl-offline-title').textContent = L.offlineTitle;
     document.getElementById('lbl-offline-desc').textContent = L.offlineDesc;
@@ -72,7 +85,7 @@
     const totalEmptyHint = document.getElementById('total-empty-hint');
 
     if (all && all.totalCalls > 0) {
-      totalTokensEl.textContent = I18N.formatCompactNumber(all.savedTokens || 0);
+      totalTokensEl.textContent = I18N.formatGroupedInt(all.savedTokens || 0, currentLang);
       totalCostEl.textContent = `${L.savingsCostLabel} ${I18N.formatCurrency(all, currentLang)}`;
       totalCostEl.classList.remove('hidden');
       document.getElementById('val-total-noise').textContent = `${Number(
@@ -115,11 +128,8 @@
     if (protectedMatch) {
       subEl.textContent = L.protectSubCurrentActive(protectedMatch);
       subEl.classList.add('is-protected');
-    } else if (domains.length > 0) {
-      subEl.textContent = L.protectSubCount(domains.length);
-      subEl.classList.remove('is-protected');
     } else {
-      subEl.textContent = L.protectSubDefault;
+      subEl.textContent = L.protectSubCount(domains.length);
       subEl.classList.remove('is-protected');
     }
 
@@ -131,43 +141,6 @@
       currentBtn.title = host;
     } else {
       currentBtn.classList.add('hidden');
-    }
-
-    const manageBtn = document.getElementById('btn-toggle-protect-panel');
-    manageBtn.textContent = protectPanelOpen
-      ? L.protectBtnCollapse
-      : L.protectBtnManage(domains.length);
-
-    const panel = document.getElementById('protect-panel');
-    panel.classList.toggle('hidden', !protectPanelOpen);
-
-    const listEl = document.getElementById('protect-domain-list');
-    listEl.innerHTML = '';
-    if (domains.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'protect-empty';
-      empty.textContent = L.protectEmptyHint;
-      listEl.appendChild(empty);
-      return;
-    }
-
-    for (const domain of domains) {
-      const chip = document.createElement('span');
-      chip.className = 'protect-chip mono';
-      const label = document.createElement('span');
-      label.textContent = domain;
-      const rmBtn = document.createElement('button');
-      rmBtn.type = 'button';
-      rmBtn.className = 'protect-chip-rm';
-      rmBtn.setAttribute('aria-label', `Remove ${domain}`);
-      rmBtn.textContent = '×';
-      rmBtn.addEventListener('click', async () => {
-        await sendMsg({ action: 'removeBlockedDomain', domain });
-        await refreshAll();
-      });
-      chip.appendChild(label);
-      chip.appendChild(rmBtn);
-      listEl.appendChild(chip);
     }
   }
 
@@ -216,7 +189,7 @@
       titleEl.textContent = L.diagConflictTitle(port);
       descEl.textContent = L.diagConflictDesc(port);
       actionBtn.textContent = L.diagConflictAction;
-      actionBtn.dataset.heal = 'open_settings';
+      actionBtn.dataset.heal = 'open_options';
       return;
     }
 
@@ -228,6 +201,7 @@
     if (!currentState) return;
     const L = I18N.getDict(currentLang);
     const isOnline = Boolean(currentState.connected);
+    renderVersionBadge();
 
     const statusChip = document.getElementById('status-chip');
     const statusDot = document.getElementById('status-dot');
@@ -240,45 +214,33 @@
     document.getElementById('view-disconnected').classList.toggle('hidden', isOnline);
 
     if (currentState.settings) {
-      document.getElementById('inp-port').value = String(currentState.settings.port || 19384);
-      document.getElementById('inp-token').value = currentState.settings.token || '';
       document.getElementById('inp-allow-ai').checked = currentState.settings.allowAiControl !== false;
       document.getElementById('inp-open-bg').checked = currentState.settings.openInBackground !== false;
     }
-    document.getElementById('btn-lang-zh').classList.toggle('active', currentLang === 'zh-CN');
-    document.getElementById('btn-lang-en').classList.toggle('active', currentLang === 'en');
 
     const managedCount = Array.isArray(currentState.managedTabs) ? currentState.managedTabs.length : 0;
-    document.getElementById('lbl-managed-count').textContent = L.managedTabsCount(managedCount);
+    document.getElementById('lbl-managed-count').textContent = L.tabsBlockSub(managedCount);
 
-    const tabWrap = document.getElementById('tab-action-wrap');
     const tabBtn = document.getElementById('btn-toggle-tab');
     const copyPromptBtn = document.getElementById('btn-copy-tab-prompt');
-    const tabNote = document.getElementById('lbl-tab-managed-note');
     const activeTab = currentState.activeTab;
 
     if (activeTab && activeTab.managed) {
-      tabWrap.classList.remove('hidden');
-      copyPromptBtn.classList.remove('hidden');
-      copyPromptBtn.disabled = false;
-      copyPromptBtn.className = 'btn btn-primary btn-full';
-      copyPromptBtn.textContent = L.btnCopyTakeoverPrompt;
+      tabBtn.classList.remove('hidden');
       tabBtn.disabled = false;
       tabBtn.className = 'btn btn-danger-outline btn-full';
       tabBtn.textContent = L.btnDetachTab;
-      tabNote.textContent = Date.now() < attachCopiedFeedbackUntil ? L.btnAttachCopied : L.currentTabManaged;
-      tabNote.classList.remove('hidden');
+      copyPromptBtn.classList.remove('hidden');
+      copyPromptBtn.textContent = L.btnCopyTakeoverPrompt;
     } else if (activeTab && activeTab.attachable && !activeTab.protectedDomain) {
-      tabWrap.classList.remove('hidden');
-      copyPromptBtn.classList.add('hidden');
+      tabBtn.classList.remove('hidden');
       tabBtn.disabled = false;
       tabBtn.className = 'btn btn-primary btn-full';
       tabBtn.textContent = L.btnAttachTab;
-      tabNote.classList.add('hidden');
-    } else {
-      tabWrap.classList.add('hidden');
       copyPromptBtn.classList.add('hidden');
-      tabNote.classList.add('hidden');
+    } else {
+      tabBtn.classList.add('hidden');
+      copyPromptBtn.classList.add('hidden');
     }
 
     if (isOnline) {
@@ -367,65 +329,22 @@
     renderState();
   }
 
-  // Event Listeners
-  document.getElementById('btn-toggle-settings').addEventListener('click', () => {
-    const drawer = document.getElementById('settings-drawer');
-    const btn = document.getElementById('btn-toggle-settings');
-    const hidden = drawer.classList.toggle('hidden');
-    btn.classList.toggle('active', !hidden);
-  });
-
-  function syncAdvancedActionLabel() {
-    const L = I18N.getDict(currentLang);
-    const details = document.getElementById('advanced-settings');
-    const actionEl = document.getElementById('lbl-settings-advanced-action');
-    if (actionEl) {
-      actionEl.textContent = details && details.open ? L.settingsAdvancedCollapse : L.settingsAdvancedEdit;
-    }
-  }
-
-  document.getElementById('advanced-settings').addEventListener('toggle', syncAdvancedActionLabel);
-
-  async function switchLangImmediate(nextLang) {
-    currentLang = I18N.resolveLang(nextLang);
-    await sendMsg({
-      action: 'setSettings',
-      patch: { lang: currentLang },
-      reconnect: false,
-    });
-    applyStaticLabels();
-    renderState();
-  }
-
-  document.getElementById('btn-lang-zh').addEventListener('click', () => {
-    void switchLangImmediate('zh-CN');
-  });
-
-  document.getElementById('btn-lang-en').addEventListener('click', () => {
-    void switchLangImmediate('en');
-  });
-
-  document.getElementById('btn-save-settings').addEventListener('click', async () => {
-    const port = Number(document.getElementById('inp-port').value) || 19384;
-    const token = document.getElementById('inp-token').value.trim();
-    await sendMsg({
-      action: 'setSettings',
-      patch: { port, token, lang: currentLang },
-      reconnect: true,
-    });
-    const btn = document.getElementById('btn-save-settings');
-    const L = I18N.getDict(currentLang);
-    btn.textContent = L.settingsSaved;
-    setTimeout(() => {
-      document.getElementById('settings-drawer').classList.add('hidden');
-      document.getElementById('btn-toggle-settings').classList.remove('active');
-      void refreshAll();
-    }, 450);
-  });
-
-  document.getElementById('btn-replay-guide').addEventListener('click', async () => {
-    await sendMsg({ action: 'openOnboarding' });
+  // Open Extension Independent Console (options.html)
+  async function openOptionsSection(section) {
+    await sendMsg({ action: 'openOptions', section });
     window.close();
+  }
+
+  document.getElementById('btn-open-options').addEventListener('click', () => {
+    void openOptionsSection('connection');
+  });
+
+  document.getElementById('btn-manage-domains').addEventListener('click', () => {
+    void openOptionsSection('domains');
+  });
+
+  document.getElementById('btn-manage-tabs').addEventListener('click', () => {
+    void openOptionsSection('tabs');
   });
 
   document.getElementById('inp-allow-ai').addEventListener('change', async (e) => {
@@ -450,62 +369,17 @@
     btn.disabled = false;
   });
 
-  document.getElementById('btn-toggle-protect-panel').addEventListener('click', () => {
-    protectPanelOpen = !protectPanelOpen;
-    document.getElementById('lbl-protect-error').classList.add('hidden');
-    renderDomainProtection();
-    if (protectPanelOpen) {
-      document.getElementById('inp-protect-domain').focus();
-    }
-  });
-
-  async function submitProtectedDomain() {
-    const input = document.getElementById('inp-protect-domain');
-    const errEl = document.getElementById('lbl-protect-error');
-    const L = I18N.getDict(currentLang);
-    const raw = input.value.trim();
-    if (!raw) return;
-    const res = await sendMsg({ action: 'addBlockedDomain', domain: raw });
-    if (!res || !res.ok) {
-      errEl.textContent = L.protectInvalidHint;
-      errEl.classList.remove('hidden');
-      return;
-    }
-    errEl.classList.add('hidden');
-    input.value = '';
-    await refreshAll();
-  }
-
-  document.getElementById('btn-add-protect-domain').addEventListener('click', () => {
-    void submitProtectedDomain();
-  });
-
-  document.getElementById('inp-protect-domain').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      void submitProtectedDomain();
-    }
-  });
-
-  document.getElementById('btn-popup-guide').addEventListener('click', async () => {
-    await sendMsg({ action: 'openOnboarding' });
-    window.close();
-  });
-
   document.getElementById('btn-toggle-tab').addEventListener('click', async () => {
     const btn = document.getElementById('btn-toggle-tab');
+    const L = I18N.getDict(currentLang);
     btn.disabled = true;
     const res = await sendMsg({ action: 'toggleCurrentTab' });
     if (res && res.ok && res.managed && typeof res.tabId === 'number') {
       const promptText = buildTabTakeoverPrompt(res.tabId, res.title);
       await navigator.clipboard.writeText(promptText).catch(() => {});
-      attachCopiedFeedbackUntil = Date.now() + 2600;
-      setTimeout(() => {
-        if (currentState && currentState.activeTab && currentState.activeTab.managed) {
-          const noteEl = document.getElementById('lbl-tab-managed-note');
-          if (noteEl) noteEl.textContent = I18N.getDict(currentLang).currentTabManaged;
-        }
-      }, 2700);
+      showPopupToast(L.toastAttachCopied, 3600);
+    } else if (res && res.ok && res.managed === false) {
+      showPopupToast(L.toastDetached, 2200);
     }
     await refreshAll();
   });
@@ -513,16 +387,10 @@
   document.getElementById('btn-copy-tab-prompt').addEventListener('click', async () => {
     const activeTab = currentState && currentState.activeTab;
     if (!activeTab || typeof activeTab.tabId !== 'number') return;
-    const btn = document.getElementById('btn-copy-tab-prompt');
     const L = I18N.getDict(currentLang);
     const promptText = buildTabTakeoverPrompt(activeTab.tabId, activeTab.title);
     await navigator.clipboard.writeText(promptText).catch(() => {});
-    btn.textContent = L.btnTakeoverPromptCopied;
-    btn.classList.add('btn-copied');
-    setTimeout(() => {
-      btn.textContent = L.btnCopyTakeoverPrompt;
-      btn.classList.remove('btn-copied');
-    }, 1800);
+    showPopupToast(L.toastPromptCopied, 2200);
   });
 
   document.getElementById('btn-emergency-stop').addEventListener('click', async () => {
@@ -554,11 +422,6 @@
     window.close();
   });
 
-  document.getElementById('btn-open-console').addEventListener('click', async () => {
-    await sendMsg({ action: 'openConsole' });
-    window.close();
-  });
-
   document.getElementById('btn-copy-cmd').addEventListener('click', async () => {
     await navigator.clipboard.writeText('npx -y @aquelity/airbrowse@latest start').catch(() => {});
     const btn = document.getElementById('btn-copy-cmd');
@@ -575,15 +438,8 @@
     const btn = document.getElementById('btn-diag-action');
     const heal = btn.dataset.heal || '';
     const L = I18N.getDict(currentLang);
-    if (heal === 'open_settings') {
-      const drawer = document.getElementById('settings-drawer');
-      const toggleBtn = document.getElementById('btn-toggle-settings');
-      const adv = document.getElementById('advanced-settings');
-      drawer.classList.remove('hidden');
-      toggleBtn.classList.add('active');
-      if (adv) adv.open = true;
-      syncAdvancedActionLabel();
-      document.getElementById('inp-port').focus();
+    if (heal === 'open_options') {
+      await openOptionsSection('connection');
       return;
     }
     btn.disabled = true;

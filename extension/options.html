@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AirBrowse Extension Console</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img class="brand-logo" src="icons/icon48.png" alt="AirBrowse" />
+        <div>
+          <div class="brand-title">
+            <span id="lbl-brand-name">AirBrowse</span>
+            <span class="brand-ver mono" id="lbl-ext-ver">v1.6.0</span>
+          </div>
+          <div class="brand-sub" id="lbl-brand-sub"></div>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn btn-pill" type="button" id="btn-theme"></button>
+        <button class="btn btn-pill" type="button" id="btn-lang"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Flight Deck -->
+    <div class="flight-deck">
+      <div class="flight-cell">
+        <span class="flight-label" id="fd-lbl-bridge"></span>
+        <span class="flight-val mono" id="fd-val-bridge">127.0.0.1:19384</span>
+        <span class="flight-meta" id="fd-meta-bridge"></span>
+      </div>
+      <div class="flight-cell">
+        <span class="flight-label" id="fd-lbl-protect"></span>
+        <span class="flight-val" id="fd-val-protect"></span>
+        <span class="flight-meta" id="fd-meta-protect"></span>
+      </div>
+      <div class="flight-cell">
+        <span class="flight-label" id="fd-lbl-tabs"></span>
+        <span class="flight-val" id="fd-val-tabs"></span>
+        <span class="flight-meta" id="fd-meta-tabs"></span>
+      </div>
+    </div>
+
+    <div class="console-grid">
+      <aside class="sidebar">
+        <button class="side-btn active" type="button" data-panel="domains" id="nav-domains">
+          <span id="nav-lbl-domains"></span>
+          <span class="side-count" id="side-domain-count">0</span>
+        </button>
+        <button class="side-btn" type="button" data-panel="tabs" id="nav-tabs">
+          <span id="nav-lbl-tabs"></span>
+          <span class="side-count" id="side-tab-count">0</span>
+        </button>
+        <button class="side-btn" type="button" data-panel="connection" id="nav-conn">
+          <span id="nav-lbl-conn"></span>
+        </button>
+
+        <div class="side-divider"></div>
+
+        <div class="side-card">
+          <div class="side-card-title" id="side-engine-title"></div>
+          <p class="side-card-desc" id="side-engine-desc"></p>
+          <button class="btn btn-sm" type="button" id="btn-open-engine"></button>
+          <button class="btn btn-sm" type="button" id="btn-open-guide"></button>
+        </div>
+      </aside>
+
+      <div>
+        <!-- Panel A: Domain Protection -->
+        <section class="card" id="panel-domains">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="dom-title"></h2>
+              <p class="card-desc" id="dom-desc"></p>
+            </div>
+            <div class="card-actions">
+              <button class="btn" type="button" id="btn-open-import"></button>
+              <button class="btn" type="button" id="btn-export-domains"></button>
+            </div>
+          </div>
+
+          <div class="domain-toolbar">
+            <input class="input" type="search" id="inp-domain-search" autocomplete="off" />
+            <input class="input mono" type="text" id="inp-domain-add" autocomplete="off" />
+            <button class="btn btn-primary" type="button" id="btn-domain-add"></button>
+          </div>
+
+          <div class="preset-strip">
+            <span class="preset-label" id="preset-lbl"></span>
+            <button class="preset-btn" type="button" data-preset="finance" id="preset-finance"></button>
+            <button class="preset-btn" type="button" data-preset="mail" id="preset-mail"></button>
+            <button class="preset-btn" type="button" data-preset="vault" id="preset-vault"></button>
+            <button class="preset-btn" type="button" data-preset="cloud" id="preset-cloud"></button>
+          </div>
+
+          <div class="filter-bar">
+            <span class="domain-note" id="domain-filter-summary"></span>
+          </div>
+
+          <div class="domain-table-wrap">
+            <div class="domain-list-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:36px;"><input type="checkbox" id="chk-select-all" aria-label="Select all" /></th>
+                    <th id="th-dom-host"></th>
+                    <th id="th-dom-status"></th>
+                    <th style="text-align:right;" id="th-dom-action"></th>
+                  </tr>
+                </thead>
+                <tbody id="domain-tbody"></tbody>
+              </table>
+            </div>
+            <div class="bulk-bar hidden" id="domain-bulk-bar">
+              <span id="bulk-selected-text"></span>
+              <div class="bulk-actions">
+                <button class="btn btn-sm" type="button" id="btn-bulk-clear-sel"></button>
+                <button class="btn btn-sm btn-danger-solid" type="button" id="btn-bulk-delete"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Panel B: Controlled Tabs -->
+        <section class="card hidden" id="panel-tabs">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="tabs-title"></h2>
+              <p class="card-desc" id="tabs-desc"></p>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-danger" type="button" id="btn-detach-all"></button>
+            </div>
+          </div>
+
+          <div class="domain-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th id="th-tab-site"></th>
+                  <th id="th-tab-mode"></th>
+                  <th id="th-tab-saved"></th>
+                  <th style="text-align:right;" id="th-tab-action"></th>
+                </tr>
+              </thead>
+              <tbody id="tabs-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Panel C: Connection & Preferences -->
+        <section class="card hidden" id="panel-connection">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="conn-title"></h2>
+              <p class="card-desc" id="conn-desc"></p>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-primary" type="button" id="btn-save-conn"></button>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label class="form-label" for="inp-port" id="lbl-port"></label>
+              <input class="input mono" type="number" id="inp-port" min="1024" max="65535" />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="inp-token" id="lbl-token"></label>
+              <div class="key-row">
+                <input class="input mono" type="password" id="inp-token" autocomplete="off" />
+                <button class="btn" type="button" id="btn-toggle-token"></button>
+              </div>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title" id="lbl-conn-lang"></div>
+              <div class="toggle-sub" id="lbl-conn-lang-sub"></div>
+            </div>
+            <div class="segmented" id="lang-seg">
+              <button class="seg-btn" type="button" data-lang="zh-CN">简体中文</button>
+              <button class="seg-btn" type="button" data-lang="en">English</button>
+            </div>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title" id="lbl-conn-allow"></div>
+              <div class="toggle-sub" id="lbl-conn-allow-sub"></div>
+            </div>
+            <label class="switch"><input type="checkbox" id="opt-allow-ai" /><span class="slider"></span></label>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title" id="lbl-conn-bg"></div>
+              <div class="toggle-sub" id="lbl-conn-bg-sub"></div>
+            </div>
+            <label class="switch"><input type="checkbox" id="opt-bg-open" /><span class="slider"></span></label>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title" id="lbl-conn-ver"></div>
+              <div class="toggle-sub mono" id="lbl-conn-ver-sub"></div>
+            </div>
+            <span class="ver-pill mono" id="val-conn-ver">v1.6.0</span>
+          </div>
+
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title" id="lbl-conn-perm"></div>
+              <div class="toggle-sub mono" id="lbl-conn-perm-sub"></div>
+            </div>
+            <span class="status-text" id="val-conn-perm"></span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- Bulk Import Modal -->
+  <div class="modal-backdrop hidden" id="import-modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="lbl-import-title"></h3>
+        <button class="btn btn-sm" type="button" id="btn-close-import">×</button>
+      </div>
+      <p class="card-desc" style="margin-bottom:10px;" id="lbl-import-desc"></p>
+      <textarea class="textarea mono" id="txt-bulk-import" placeholder="bank.example.com&#10;mail.example.com&#10;https://portal.corp.internal/login"></textarea>
+      <div class="modal-foot">
+        <button class="btn" type="button" id="btn-cancel-import"></button>
+        <button class="btn btn-primary" type="button" id="btn-confirm-import"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

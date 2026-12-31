@@ -58,7 +58,7 @@ npx -y @aquelity/airbrowse@latest start
 ```
 
 1. **打开本地控制台**：命令会自动创建桌面 **AirBrowse Console** 图标并打开独立窗口。
-2. **选择模式 & 一键接入**：按需切换「托管浏览器」或「扩展连接模式」（127.0.0.1 纯本地直连，支持 [Chrome 应用商店](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng)一键安装或本地目录备用加载、弹窗实时看省下的 tokens、支持全局暂停与单页一键断开）；在「参数配置」粘贴免费判断模型 Key（或走免密钥模式），在「MCP 接入」一键接入 **Claude Code、Codex、Cursor、Windsurf、Cline、Roo Code 与 VS Code Copilot** 并写入引导规则。
+2. **选择模式 & 一键接入**：按需切换「托管浏览器」或「扩展连接模式」（127.0.0.1 纯本地直连，支持 [Chrome 应用商店](https://chromewebstore.google.com/detail/airbrowse/fojleenmhgdfgedfbiagcloakghpojng) 或 [Edge 应用商店](https://microsoftedge.microsoft.com/addons/detail/cfndcoeekgfipjlckgffaaplfjbcpfpa) 一键安装，或本地目录备用加载、弹窗实时看省下的 tokens、支持全局暂停与单页一键断开）；在「参数配置」粘贴免费判断模型 Key（或走免密钥模式），在「MCP 接入」一键接入 **Claude Code、Codex、Cursor、Windsurf、Cline、Roo Code 与 VS Code Copilot** 并写入引导规则。
 3. **直接下达网页任务**：照常让 AI 读页、填表、联调或按需局部截图（`browser_read(mode="screenshot")`），在控制台或扩展弹窗实时查看省下的 tokens 与压缩漏斗。
 
 > 需要纯终端向导（`airbrowse init`）、手动 JSON/TOML 配置、从源码构建、Chrome 扩展安装或免费 Key 申请步骤？见 **[安装与配置指南](docs/installation.zh-CN.md)**。
